@@ -63,6 +63,10 @@ class _BudgetScreenState extends State<BudgetScreen> {
                         labelText: 'Danh mục chi tiêu',
                       ),
                       items: categories.map((CategoryModel cat) {
+                        final bool hasExistingBudget = existingItem == null &&
+                            controller.budgetItems.any(
+                              (b) => b.budget.categoryId == cat.id,
+                            );
                         return DropdownMenuItem<int>(
                           value: cat.id,
                           child: Row(
@@ -73,7 +77,11 @@ class _BudgetScreenState extends State<BudgetScreen> {
                                 color: Color(cat.colorValue),
                               ),
                               const SizedBox(width: 8),
-                              Text(cat.name),
+                              Text(
+                                hasExistingBudget
+                                    ? '${cat.name} (Đã có hạn mức)'
+                                    : cat.name,
+                              ),
                             ],
                           ),
                         );

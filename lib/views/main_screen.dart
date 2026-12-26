@@ -24,11 +24,13 @@ class _MainScreenState extends State<MainScreen> {
 
   // Giữ danh sách các màn hình con cố định để dùng với IndexedStack
   // (giúp giữ nguyên trạng thái cuộn/lọc khi người dùng chuyển qua lại các tab).
-  late final List<Widget> _pages = const [
-    HomeScreen(),
-    TransactionListScreen(),
-    StatsScreen(),
-    SettingsScreen(),
+  late final List<Widget> _pages = [
+    HomeScreen(
+      onViewAllTransactions: () => setState(() => _currentIndex = 1),
+    ),
+    const TransactionListScreen(),
+    const StatsScreen(),
+    const SettingsScreen(),
   ];
 
   @override

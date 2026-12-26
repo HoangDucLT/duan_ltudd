@@ -18,7 +18,7 @@ class TransactionListScreen extends StatelessWidget {
       context: context,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
-      initialDateRange: c.fromDate == null
+      initialDateRange: (c.fromDate == null || c.toDate == null)
           ? null
           : DateTimeRange(start: c.fromDate!, end: c.toDate!),
     );
@@ -58,7 +58,12 @@ class TransactionListScreen extends StatelessWidget {
       background: background(Alignment.centerLeft),
       secondaryBackground: background(Alignment.centerRight),
       confirmDismiss: (_) => _confirmDelete(context),
-      onDismissed: (_) => c.deleteTransaction(t.id!),
+      onDismissed: (_) {
+        c.deleteTransaction(t.id!);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(content: Text('Đã xóa giao dịch.')));
+      },
       child: Row(
         children: [
           Expanded(child: TransactionTile(t)),
@@ -67,7 +72,14 @@ class TransactionListScreen extends StatelessWidget {
             icon: const Icon(Icons.delete_outline),
             onPressed: () async {
               if (await _confirmDelete(context)) {
-                c.deleteTransaction(t.id!);
+                await c.deleteTransaction(t.id!);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      const SnackBar(content: Text('Đã xóa giao dịch.')),
+                    );
+                }
               }
             },
           ),

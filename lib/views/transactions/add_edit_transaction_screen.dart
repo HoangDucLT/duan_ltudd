@@ -66,16 +66,66 @@ class _FormState extends State<AddEditTransactionScreen> {
     _message(c.errorMessage ?? 'Không lưu được');
   }
 
+  Future<void> _delete() async {
+    final old = widget.transaction;
+    if (old?.id == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xóa giao dịch?'),
+        content: const Text('Bạn có chắc muốn xóa giao dịch này không?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final c = context.read<TransactionController>();
+    await c.deleteTransaction(old!.id!);
+    if (mounted) {
+      Navigator.pop(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final categories =
         context.watch<TransactionController>().categoriesByType(_type);
+    // Tự chọn danh mục đầu tiên khi thêm mới để giảm thao tác cho người dùng
+    if (widget.transaction == null &&
+        _categoryId == null &&
+        categories.isNotEmpty) {
+      _categoryId = categories.first.id;
+    }
 
     return Scaffold(
       appBar: AppBar(
-          title: Text(widget.transaction == null
-              ? 'Thêm giao dịch'
-              : 'Sửa giao dịch')),
+        title: Text(widget.transaction == null
+            ? 'Thêm giao dịch'
+            : 'Sửa giao dịch'),
+        actions: [
+          if (widget.transaction != null)
+            IconButton(
+              tooltip: 'Xóa giao dịch',
+              icon: Icon(
+                Icons.delete_outline,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              onPressed: _saving ? null : _delete,
+            ),
+        ],
+      ),
       body: Form(
         key: _formKey,
         child: ListView(
