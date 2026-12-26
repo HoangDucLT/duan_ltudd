@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user_model.dart';
@@ -26,6 +29,8 @@ class AuthController extends ChangeNotifier {
   UserModel? _currentUser;
   bool _isLoading = false;
   bool _isInitialized = false;
+  bool _isGoogleInitialized = false;
+  StreamSubscription<GoogleSignInAuthenticationEvent>? _googleAuthSub;
   String? _errorMessage;
 
   /// Người dùng đang đăng nhập (`null` nếu chưa đăng nhập).
@@ -42,6 +47,9 @@ class AuthController extends ChangeNotifier {
 
   /// Kiểm tra người dùng đã đăng nhập hay chưa.
   bool get isLoggedIn => _currentUser != null;
+
+  /// Google Sign-In đã khởi tạo xong chưa (cần thiết cho nút `renderButton` trên Web).
+  bool get isGoogleReady => _isGoogleInitialized;
 
   /// Xóa thông báo lỗi cũ.
   void clearError() {
@@ -196,10 +204,153 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  /// Đặt lại mật khẩu theo email (luồng Quên mật khẩu cục bộ).
+  Future<bool> resetPasswordByEmail({
+    required String email,
+    required String newPassword,
+  }) async {
+    _errorMessage = null;
+    if (newPassword.length < 6) {
+      _errorMessage = 'Mật khẩu mới phải có ít nhất 6 ký tự.';
+      notifyListeners();
+      return false;
+    }
+
+    _setLoading(true);
+    try {
+      final bool updated = await _dbHelper.resetPasswordByEmail(
+        email,
+        newPassword,
+      );
+      if (!updated) {
+        _errorMessage = 'Không tìm thấy tài khoản nào với email này.';
+        return false;
+      }
+      return true;
+    } catch (e, stackTrace) {
+      _errorMessage = 'Không thể đặt lại mật khẩu. Vui lòng thử lại.';
+      debugPrint('Lỗi đặt lại mật khẩu: $e\n$stackTrace');
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Khởi tạo Google Sign-In một lần và lắng nghe sự kiện đăng nhập (phục vụ cả Web `renderButton`).
+  Future<void> ensureGoogleInitialized() async {
+    if (_isGoogleInitialized) return;
+    try {
+      await GoogleSignIn.instance.initialize();
+      _isGoogleInitialized = true;
+      _googleAuthSub ??= GoogleSignIn.instance.authenticationEvents.listen(
+        (GoogleSignInAuthenticationEvent event) {
+          if (event is GoogleSignInAuthenticationEventSignIn) {
+            _completeGoogleSignIn(event.user);
+          }
+        },
+        onError: (Object error) {
+          if (error is GoogleSignInException &&
+              error.code == GoogleSignInExceptionCode.canceled) {
+            return;
+          }
+          _errorMessage = 'Đăng nhập Google thất bại: $error';
+          notifyListeners();
+        },
+      );
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Lỗi khởi tạo Google Sign-In: $e');
+    }
+  }
+
+  /// Hoàn tất đăng nhập vào SQLite sau khi Google trả về [googleAccount].
+  Future<bool> _completeGoogleSignIn(GoogleSignInAccount googleAccount) async {
+    _setLoading(true);
+    _errorMessage = null;
+    try {
+      final String displayName =
+          (googleAccount.displayName?.trim().isNotEmpty == true)
+              ? googleAccount.displayName!.trim()
+              : googleAccount.email.split('@').first;
+
+      final UserModel user = await _dbHelper.loginOrRegisterWithGoogle(
+        email: googleAccount.email,
+        fullName: displayName,
+      );
+
+      _currentUser = user;
+      await _saveSession(user.id);
+      return true;
+    } catch (e, stackTrace) {
+      _errorMessage = 'Không thể lưu tài khoản Google: $e';
+      debugPrint('Lỗi lưu tài khoản Google: $e\n$stackTrace');
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Đăng nhập bằng tài khoản Google thật thông qua `google_sign_in`.
+  Future<bool> loginWithGoogle() async {
+    _setLoading(true);
+    _errorMessage = null;
+
+    try {
+      await ensureGoogleInitialized();
+
+      if (GoogleSignIn.instance.supportsAuthenticate()) {
+        final GoogleSignInAccount account =
+            await GoogleSignIn.instance.authenticate();
+        return await _completeGoogleSignIn(account);
+      }
+
+      // Trên Web, dùng `attemptLightweightAuthentication` hoặc nút `renderButton`
+      final Future<GoogleSignInAccount?>? attempt =
+          GoogleSignIn.instance.attemptLightweightAuthentication();
+      final GoogleSignInAccount? account =
+          attempt == null ? null : await attempt;
+
+      if (account == null) {
+        return false;
+      }
+      return await _completeGoogleSignIn(account);
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        // Người dùng chủ động đóng hộp thoại chọn tài khoản Google
+        _errorMessage = null;
+        return false;
+      }
+      _errorMessage =
+          'Đăng nhập Google thất bại (${e.code.name}). Hãy kiểm tra cấu hình OAuth Client ID / SHA-1.';
+      debugPrint('GoogleSignInException: ${e.code} - ${e.description}');
+      return false;
+    } catch (e, stackTrace) {
+      _errorMessage = 'Không thể đăng nhập bằng Google: $e';
+      debugPrint('Lỗi đăng nhập Google: $e\n$stackTrace');
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _googleAuthSub?.cancel();
+    super.dispose();
+  }
+
   /// Đăng xuất người dùng hiện tại và xóa phiên trong `SharedPreferences`.
   Future<void> logout() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.remove(_sessionUserIdKey);
+
+    if (_isGoogleInitialized) {
+      try {
+        await GoogleSignIn.instance.signOut();
+      } catch (e) {
+        debugPrint('Lỗi đăng xuất Google: $e');
+      }
+    }
 
     _currentUser = null;
     _errorMessage = null;

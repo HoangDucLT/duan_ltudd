@@ -533,6 +533,55 @@ class DatabaseHelper {
     return UserModel.fromMap(result.first);
   }
 
+  /// Đặt lại mật khẩu theo [email] (dùng cho luồng Quên mật khẩu cục bộ).
+  /// Trả về `true` nếu tìm thấy email và cập nhật thành công, `false` nếu không tìm thấy.
+  Future<bool> resetPasswordByEmail(String email, String newPassword) async {
+    final Database db = await database;
+    final String normalized = normalizeEmail(email);
+    final int count = await db.update(
+      tableUsers,
+      {'password_hash': await PasswordHasher.hashAsync(newPassword)},
+      where: 'email = ?',
+      whereArgs: [normalized],
+    );
+    return count > 0;
+  }
+
+  /// Đăng nhập hoặc tự tạo tài khoản cục bộ từ thông tin xác thực Google thật.
+  Future<UserModel> loginOrRegisterWithGoogle({
+    required String email,
+    required String fullName,
+  }) async {
+    final Database db = await database;
+    final String normalized = normalizeEmail(email);
+
+    final List<Map<String, dynamic>> existing = await db.query(
+      tableUsers,
+      where: 'email = ?',
+      whereArgs: [normalized],
+      limit: 1,
+    );
+
+    if (existing.isNotEmpty) {
+      return UserModel.fromMap(existing.first);
+    }
+
+    final String safeName =
+        fullName.trim().isEmpty ? normalized.split('@').first : fullName.trim();
+    final UserModel newUser = UserModel(
+      fullName: safeName,
+      email: normalized,
+      // Mật khẩu ngẫu nhiên không dùng trực tiếp; người dùng vẫn có thể đặt lại qua Quên mật khẩu
+      passwordHash: await PasswordHasher.hashAsync(
+        'google_oauth_${DateTime.now().microsecondsSinceEpoch}',
+      ),
+      createdAt: DateTime.now().toIso8601String(),
+    );
+
+    final int newId = await db.insert(tableUsers, newUser.toMap());
+    return newUser.copyWith(id: newId);
+  }
+
   /// Đổi mật khẩu. Trả về `false` nếu mật khẩu hiện tại không đúng.
   Future<bool> changePassword(
     int userId,
