@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../controllers/settings_controller.dart';
 import '../controllers/stats_budget_controller.dart';
 import 'home/home_screen.dart';
 import 'settings/settings_screen.dart';
@@ -36,6 +37,7 @@ class _MainScreenState extends State<MainScreen> {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final SettingsController settings = context.watch<SettingsController>();
 
     return Scaffold(
       body: IndexedStack(
@@ -56,26 +58,26 @@ class _MainScreenState extends State<MainScreen> {
             context.read<StatsBudgetController>().loadAllData();
           }
         },
-        items: const [
+        items: [
           BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home_rounded),
-            label: 'Trang chủ',
+            icon: const Icon(Icons.home_outlined),
+            activeIcon: const Icon(Icons.home_rounded),
+            label: settings.tr('Trang chủ', 'Home'),
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.receipt_long_outlined),
-            activeIcon: Icon(Icons.receipt_long_rounded),
-            label: 'Giao dịch',
+            icon: const Icon(Icons.receipt_long_outlined),
+            activeIcon: const Icon(Icons.receipt_long_rounded),
+            label: settings.tr('Giao dịch', 'Transactions'),
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.pie_chart_outline_rounded),
-            activeIcon: Icon(Icons.pie_chart_rounded),
-            label: 'Thống kê',
+            icon: const Icon(Icons.pie_chart_outline_rounded),
+            activeIcon: const Icon(Icons.pie_chart_rounded),
+            label: settings.tr('Thống kê', 'Statistics'),
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.settings_outlined),
-            activeIcon: Icon(Icons.settings_rounded),
-            label: 'Cài đặt',
+            icon: const Icon(Icons.settings_outlined),
+            activeIcon: const Icon(Icons.settings_rounded),
+            label: settings.tr('Cài đặt', 'Settings'),
           ),
         ],
       ),

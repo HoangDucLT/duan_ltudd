@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart';
@@ -22,7 +25,7 @@ class DatabaseHelper {
 
   static const String _databaseName = 'quan_ly_chi_tieu.db';
   // Tăng version lên 2 để các máy đã chạy v1 tự động được nạp dữ liệu mẫu qua _onUpgrade
-  static const int _databaseVersion = 2;
+  static const int _databaseVersion = 4;
 
   // Tài khoản dùng thử (seed tự động để nhóm kiểm thử và demo đồ án)
   static const String demoEmail = 'demo@gmail.com';
@@ -33,6 +36,7 @@ class DatabaseHelper {
   static const String tableCategories = 'categories';
   static const String tableTransactions = 'transactions';
   static const String tableBudgets = 'budgets';
+  static const String tableEmailTokens = 'email_tokens';
 
   Database? _database;
   Future<Database>? _openingDatabase;
@@ -82,8 +86,34 @@ class DatabaseHelper {
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     // Đảm bảo luôn đủ 4 bảng phòng trường hợp DB cũ bị thiếu bảng
     await _createTables(db);
+    if (oldVersion < 3) {
+      await _addProfileColumns(db);
+    }
+    if (oldVersion < 4) {
+      await _addEmailVerificationColumn(db);
+    }
     if (oldVersion < 2) {
       await _seedDemoData(db);
+    }
+  }
+
+  Future<void> _addEmailVerificationColumn(Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info($tableUsers)');
+    final names = columns.map((column) => column['name']).toSet();
+    if (!names.contains('email_verified')) {
+      await db.execute(
+        'ALTER TABLE $tableUsers ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1',
+      );
+    }
+  }
+
+  Future<void> _addProfileColumns(Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info($tableUsers)');
+    final names = columns.map((column) => column['name']).toSet();
+    for (final column in ['birth_date', 'phone', 'job']) {
+      if (!names.contains(column)) {
+        await db.execute("ALTER TABLE $tableUsers ADD COLUMN $column TEXT NOT NULL DEFAULT ''");
+      }
     }
   }
 
@@ -94,8 +124,25 @@ class DatabaseHelper {
       CREATE TABLE IF NOT EXISTS $tableUsers (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         full_name TEXT NOT NULL,
+        birth_date TEXT NOT NULL DEFAULT '',
+        phone TEXT NOT NULL DEFAULT '',
+        job TEXT NOT NULL DEFAULT '',
         email TEXT NOT NULL UNIQUE,
+        email_verified INTEGER NOT NULL DEFAULT 1,
         password_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    // 1b. Bảng mã xác thực email & khôi phục mật khẩu
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $tableEmailTokens (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        email TEXT NOT NULL,
+        code TEXT NOT NULL,
+        purpose TEXT NOT NULL CHECK(purpose IN ('verify_email', 'reset_password')),
+        expires_at TEXT NOT NULL,
+        used INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL
       )
     ''');
@@ -457,6 +504,7 @@ class DatabaseHelper {
     required String fullName,
     required String email,
     required String password,
+    bool emailVerified = false,
   }) async {
     final Database db = await database;
     final String normalizedEmail = normalizeEmail(email);
@@ -471,6 +519,7 @@ class DatabaseHelper {
     final UserModel newUser = UserModel(
       fullName: fullName.trim(),
       email: normalizedEmail,
+      emailVerified: emailVerified,
       passwordHash: await PasswordHasher.hashAsync(password),
       createdAt: DateTime.now().toIso8601String(),
     );
@@ -533,6 +582,101 @@ class DatabaseHelper {
     return UserModel.fromMap(result.first);
   }
 
+  /// Lấy thông tin người dùng theo [email].
+  Future<UserModel?> getUserByEmail(String email) async {
+    final Database db = await database;
+    final String normalized = normalizeEmail(email);
+    final List<Map<String, dynamic>> result = await db.query(
+      tableUsers,
+      where: 'email = ?',
+      whereArgs: [normalized],
+      limit: 1,
+    );
+    if (result.isEmpty) return null;
+    return UserModel.fromMap(result.first);
+  }
+
+  /// Đánh dấu email đã được xác thực (`email_verified = 1`).
+  Future<bool> markEmailVerified(String email) async {
+    final Database db = await database;
+    final String normalized = normalizeEmail(email);
+    final int count = await db.update(
+      tableUsers,
+      {'email_verified': 1},
+      where: 'email = ?',
+      whereArgs: [normalized],
+    );
+    return count > 0;
+  }
+
+  /// Tạo mã xác thực 6 chữ số cho [email] và [purpose] (`verify_email` hoặc `reset_password`).
+  /// Các mã cũ chưa dùng của cùng email & mục đích sẽ bị vô hiệu hóa.
+  Future<String> createEmailToken({
+    required String email,
+    required String purpose,
+    Duration ttl = const Duration(minutes: 15),
+  }) async {
+    final Database db = await database;
+    final String normalized = normalizeEmail(email);
+    final DateTime now = DateTime.now();
+    final String code =
+        (100000 + Random.secure().nextInt(900000)).toString();
+
+    await db.update(
+      tableEmailTokens,
+      {'used': 1},
+      where: 'email = ? AND purpose = ? AND used = 0',
+      whereArgs: [normalized, purpose],
+    );
+
+    await db.insert(tableEmailTokens, {
+      'email': normalized,
+      'code': code,
+      'purpose': purpose,
+      'expires_at': now.add(ttl).toIso8601String(),
+      'used': 0,
+      'created_at': now.toIso8601String(),
+    });
+    return code;
+  }
+
+  /// Kiểm tra và tiêu thụ mã xác thực (chỉ dùng 1 lần, chưa hết hạn).
+  Future<bool> verifyAndConsumeEmailToken({
+    required String email,
+    required String code,
+    required String purpose,
+    DateTime? now,
+  }) async {
+    final Database db = await database;
+    final String normalized = normalizeEmail(email);
+    final String trimmedCode = code.trim();
+    if (trimmedCode.isEmpty) return false;
+
+    final List<Map<String, dynamic>> rows = await db.query(
+      tableEmailTokens,
+      where: 'email = ? AND purpose = ? AND code = ? AND used = 0',
+      whereArgs: [normalized, purpose, trimmedCode],
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+    if (rows.isEmpty) return false;
+
+    final Map<String, dynamic> token = rows.first;
+    final DateTime expiresAt = DateTime.parse(token['expires_at'] as String);
+    final DateTime current = now ?? DateTime.now();
+    if (current.isAfter(expiresAt)) {
+      return false;
+    }
+
+    final int updated = await db.update(
+      tableEmailTokens,
+      {'used': 1},
+      where: 'id = ? AND used = 0',
+      whereArgs: [token['id']],
+    );
+    return updated > 0;
+  }
+
   /// Đặt lại mật khẩu theo [email] (dùng cho luồng Quên mật khẩu cục bộ).
   /// Trả về `true` nếu tìm thấy email và cập nhật thành công, `false` nếu không tìm thấy.
   Future<bool> resetPasswordByEmail(String email, String newPassword) async {
@@ -563,18 +707,25 @@ class DatabaseHelper {
     );
 
     if (existing.isNotEmpty) {
-      return UserModel.fromMap(existing.first);
+      final UserModel existingUser = UserModel.fromMap(existing.first);
+      if (!existingUser.emailVerified) {
+        await markEmailVerified(normalized);
+        return existingUser.copyWith(emailVerified: true);
+      }
+      return existingUser;
     }
 
     final String safeName =
         fullName.trim().isEmpty ? normalized.split('@').first : fullName.trim();
+    final Random random = Random.secure();
+    final String unusablePassword = base64Encode(
+      List<int>.generate(32, (_) => random.nextInt(256)),
+    );
     final UserModel newUser = UserModel(
       fullName: safeName,
       email: normalized,
       // Mật khẩu ngẫu nhiên không dùng trực tiếp; người dùng vẫn có thể đặt lại qua Quên mật khẩu
-      passwordHash: await PasswordHasher.hashAsync(
-        'google_oauth_${DateTime.now().microsecondsSinceEpoch}',
-      ),
+      passwordHash: await PasswordHasher.hashAsync(unusablePassword),
       createdAt: DateTime.now().toIso8601String(),
     );
 
@@ -604,6 +755,21 @@ class DatabaseHelper {
       whereArgs: [userId],
     );
     return count == 1;
+  }
+
+  Future<int> updateProfile(int userId, {
+    required String fullName,
+    required String birthDate,
+    required String phone,
+    required String job,
+  }) async {
+    final db = await database;
+    return db.update(tableUsers, {
+      'full_name': fullName,
+      'birth_date': birthDate,
+      'phone': phone,
+      'job': job,
+    }, where: 'id = ?', whereArgs: [userId]);
   }
 
   Future<int> updateDisplayName(int userId, String name) async {

@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../controllers/auth_controller.dart';
+import '../../controllers/settings_controller.dart';
 import '../../services/database_helper.dart';
+import '../../services/email_service.dart';
+import 'email_verification_dialog.dart';
 import 'google_sign_in_button.dart';
 import 'register_screen.dart';
 
@@ -25,12 +28,35 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    if (kIsWeb) {
-      Future.microtask(() {
-        if (mounted) {
-          context.read<AuthController>().ensureGoogleInitialized();
-        }
-      });
+    Future.microtask(() {
+      if (!mounted) return;
+      if (kIsWeb) {
+        context.read<AuthController>().ensureGoogleInitialized();
+      }
+      _handleInitialEmailAction();
+    });
+  }
+
+  /// Tự động mở hộp thoại xác nhận email hoặc đặt lại mật khẩu khi mở từ liên kết Web.
+  void _handleInitialEmailAction() {
+    final Map<String, String> params = Uri.base.queryParameters;
+    final String? action = params['action'];
+    final String email = params['email']?.trim() ?? '';
+    final String code = params['code']?.trim() ?? '';
+    if (action == null || email.isEmpty) return;
+
+    _emailController.text = email;
+    if (action == 'verify-email') {
+      showEmailVerificationDialog(
+        context,
+        email: email,
+        initialCode: code,
+      );
+    } else if (action == 'reset-password') {
+      _openForgotPasswordDialog(
+        initialEmail: email,
+        initialCode: code,
+      );
     }
   }
 
@@ -61,16 +87,33 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (!mounted) return;
 
-    if (!success && authController.errorMessage != null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(authController.errorMessage!),
-            backgroundColor: Theme.of(context).colorScheme.error,
-            behavior: SnackBarBehavior.floating,
-          ),
+    if (!success) {
+      if (authController.pendingVerificationEmail != null) {
+        final String pendingEmail = authController.pendingVerificationEmail!;
+        final EmailSendResult? resent =
+            await authController.resendVerificationEmail(pendingEmail);
+        if (!mounted) return;
+        await showEmailVerificationDialog(
+          context,
+          email: pendingEmail,
+          initialSendResult: resent,
         );
+        return;
+      }
+
+      if (authController.errorMessage != null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(context
+                  .read<SettingsController>()
+                  .trMessage(authController.errorMessage!)),
+              backgroundColor: Theme.of(context).colorScheme.error,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      }
     }
     // Nếu thành công, `main.dart` tự chuyển sang `MainScreen` nhờ Consumer<AuthController>.
   }
@@ -84,28 +127,49 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (!mounted) return;
 
-    if (!success && authController.errorMessage != null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(authController.errorMessage!),
-            backgroundColor: Theme.of(context).colorScheme.error,
-            behavior: SnackBarBehavior.floating,
-          ),
+    if (!success) {
+      if (authController.pendingVerificationEmail != null) {
+        final String pendingEmail = authController.pendingVerificationEmail!;
+        final EmailSendResult? resent =
+            await authController.resendVerificationEmail(pendingEmail);
+        if (!mounted) return;
+        await showEmailVerificationDialog(
+          context,
+          email: pendingEmail,
+          initialSendResult: resent,
         );
+        return;
+      }
+
+      if (authController.errorMessage != null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(context
+                  .read<SettingsController>()
+                  .trMessage(authController.errorMessage!)),
+              backgroundColor: Theme.of(context).colorScheme.error,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      }
     }
   }
 
-  /// Mở hộp thoại Quên mật khẩu để đặt lại mật khẩu theo email đã đăng ký.
-  Future<void> _openForgotPasswordDialog() async {
+  /// Mở hộp thoại Quên mật khẩu (2 bước: nhập email -> nhận liên kết/mã -> đặt mật khẩu mới).
+  Future<void> _openForgotPasswordDialog({
+    String? initialEmail,
+    String initialCode = '',
+  }) async {
     final AuthController authController = context.read<AuthController>();
     authController.clearError();
 
     final bool? resetOk = await showDialog<bool>(
       context: context,
       builder: (_) => _ForgotPasswordDialog(
-        initialEmail: _emailController.text.trim(),
+        initialEmail: initialEmail ?? _emailController.text.trim(),
+        initialCode: initialCode,
         emailRegex: _emailRegex,
       ),
     );
@@ -114,9 +178,12 @@ class _LoginScreenState extends State<LoginScreen> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Đặt lại mật khẩu thành công. Bạn có thể đăng nhập với mật khẩu mới.',
+              context.read<SettingsController>().tr(
+                    'Đặt lại mật khẩu thành công. Bạn có thể đăng nhập với mật khẩu mới.',
+                    'Password reset. You can now log in with your new password.',
+                  ),
             ),
             behavior: SnackBarBehavior.floating,
           ),
@@ -138,6 +205,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final SettingsController s = context.watch<SettingsController>();
 
     return Scaffold(
       body: SafeArea(
@@ -166,7 +234,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 20),
                   Text(
-                    'Chào mừng trở lại!',
+                    s.tr('Chào mừng trở lại!', 'Welcome back!'),
                     textAlign: TextAlign.center,
                     style: textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
@@ -174,7 +242,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Đăng nhập để tiếp tục quản lý chi tiêu cá nhân',
+                    s.tr('Đăng nhập để tiếp tục quản lý chi tiêu cá nhân',
+                        'Log in to keep managing your expenses'),
                     textAlign: TextAlign.center,
                     style: textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
@@ -197,18 +266,21 @@ class _LoginScreenState extends State<LoginScreen> {
                               keyboardType: TextInputType.emailAddress,
                               textInputAction: TextInputAction.next,
                               autocorrect: false,
-                              decoration: const InputDecoration(
+                              decoration: InputDecoration(
                                 labelText: 'Email',
-                                hintText: 'ví dụ: sinhvien@email.com',
-                                prefixIcon: Icon(Icons.email_outlined),
+                                hintText: s.tr('ví dụ: sinhvien@email.com',
+                                    'e.g. student@email.com'),
+                                prefixIcon: const Icon(Icons.email_outlined),
                               ),
                               validator: (String? value) {
                                 final String trimmed = value?.trim() ?? '';
                                 if (trimmed.isEmpty) {
-                                  return 'Vui lòng nhập email';
+                                  return s.tr('Vui lòng nhập email',
+                                      'Please enter your email');
                                 }
                                 if (!_emailRegex.hasMatch(trimmed)) {
-                                  return 'Địa chỉ email không hợp lệ';
+                                  return s.tr('Địa chỉ email không hợp lệ',
+                                      'Invalid email');
                                 }
                                 return null;
                               },
@@ -222,13 +294,14 @@ class _LoginScreenState extends State<LoginScreen> {
                               textInputAction: TextInputAction.done,
                               onFieldSubmitted: (_) => _handleLogin(),
                               decoration: InputDecoration(
-                                labelText: 'Mật khẩu',
-                                hintText: 'Ít nhất 6 ký tự',
+                                labelText: s.tr('Mật khẩu', 'Password'),
+                                hintText: s.tr(
+                                    'Ít nhất 6 ký tự', 'At least 6 characters'),
                                 prefixIcon: const Icon(Icons.lock_outline),
                                 suffixIcon: IconButton(
                                   tooltip: _obscurePassword
-                                      ? 'Hiện mật khẩu'
-                                      : 'Ẩn mật khẩu',
+                                      ? s.tr('Hiện mật khẩu', 'Show password')
+                                      : s.tr('Ẩn mật khẩu', 'Hide password'),
                                   icon: Icon(
                                     _obscurePassword
                                         ? Icons.visibility_outlined
@@ -243,10 +316,12 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               validator: (String? value) {
                                 if (value == null || value.isEmpty) {
-                                  return 'Vui lòng nhập mật khẩu';
+                                  return s.tr('Vui lòng nhập mật khẩu',
+                                      'Please enter your password');
                                 }
                                 if (value.length < 6) {
-                                  return 'Mật khẩu phải có ít nhất 6 ký tự';
+                                  return s.tr('Mật khẩu phải có ít nhất 6 ký tự',
+                                      'Password must be at least 6 characters');
                                 }
                                 return null;
                               },
@@ -257,7 +332,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               alignment: Alignment.centerRight,
                               child: TextButton(
                                 onPressed: _openForgotPasswordDialog,
-                                child: const Text('Quên mật khẩu?'),
+                                child: Text(
+                                    s.tr('Quên mật khẩu?', 'Forgot password?')),
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -289,9 +365,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                                 strokeWidth: 2.5,
                                               ),
                                             )
-                                          : const Text(
-                                              'Đăng nhập',
-                                              style: TextStyle(
+                                          : Text(
+                                              s.tr('Đăng nhập', 'Log in'),
+                                              style: const TextStyle(
                                                 fontSize: 16,
                                                 fontWeight: FontWeight.w600,
                                               ),
@@ -310,7 +386,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                             horizontal: 12,
                                           ),
                                           child: Text(
-                                            'Hoặc',
+                                            s.tr('Hoặc', 'Or'),
                                             style:
                                                 textTheme.bodySmall?.copyWith(
                                               color:
@@ -349,9 +425,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                           Icons.g_mobiledata_rounded,
                                           size: 26,
                                         ),
-                                        label: const Text(
-                                          'Đăng nhập bằng Google',
-                                          style: TextStyle(
+                                        label: Text(
+                                          s.tr('Đăng nhập bằng Google',
+                                              'Sign in with Google'),
+                                          style: const TextStyle(
                                             fontSize: 15,
                                             fontWeight: FontWeight.w600,
                                           ),
@@ -374,16 +451,16 @@ class _LoginScreenState extends State<LoginScreen> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        'Chưa có tài khoản?',
+                        s.tr('Chưa có tài khoản?', 'No account yet?'),
                         style: textTheme.bodyMedium?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                       TextButton(
                         onPressed: _goToRegister,
-                        child: const Text(
-                          'Đăng ký ngay',
-                          style: TextStyle(fontWeight: FontWeight.bold),
+                        child: Text(
+                          s.tr('Đăng ký ngay', 'Sign up now'),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),
                     ],
@@ -411,7 +488,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Tài khoản mẫu (có sẵn dữ liệu)',
+                                  s.tr('Tài khoản mẫu (có sẵn dữ liệu)',
+                                      'Demo account (with sample data)'),
                                   style: textTheme.labelMedium?.copyWith(
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -432,7 +510,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               _passwordController.text =
                                   DatabaseHelper.demoPassword;
                             },
-                            child: const Text('Điền nhanh'),
+                            child: Text(s.tr('Điền nhanh', 'Autofill')),
                           ),
                         ],
                       ),
@@ -448,13 +526,15 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-/// Hộp thoại Quên mật khẩu: kiểm tra email đã đăng ký trong SQLite và đặt mật khẩu mới.
+/// Hộp thoại Quên mật khẩu 2 bước: nhập email để gửi liên kết/mã, sau đó đặt lại mật khẩu mới.
 class _ForgotPasswordDialog extends StatefulWidget {
   final String initialEmail;
+  final String initialCode;
   final RegExp emailRegex;
 
   const _ForgotPasswordDialog({
     required this.initialEmail,
+    this.initialCode = '',
     required this.emailRegex,
   });
 
@@ -466,32 +546,71 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _emailController =
       TextEditingController(text: widget.initialEmail);
+  late final TextEditingController _codeController =
+      TextEditingController(text: widget.initialCode);
   final TextEditingController _newPasswordController = TextEditingController();
   final TextEditingController _confirmController = TextEditingController();
 
+  late bool _codeSent = widget.initialCode.isNotEmpty;
+  EmailSendResult? _sendResult;
   bool _obscureNew = true;
   bool _obscureConfirm = true;
   bool _submitting = false;
   String? _errorText;
+  String? _infoText;
 
   @override
   void dispose() {
     _emailController.dispose();
+    _codeController.dispose();
     _newPasswordController.dispose();
     _confirmController.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _sendResetCode({bool isResend = false}) async {
+    if (!isResend && !_formKey.currentState!.validate()) return;
+    setState(() {
+      _submitting = true;
+      _errorText = null;
+      _infoText = null;
+    });
+
+    final AuthController auth = context.read<AuthController>();
+    final EmailSendResult? result =
+        await auth.requestPasswordReset(_emailController.text.trim());
+
+    if (!mounted) return;
+    if (result != null && result.success) {
+      setState(() {
+        _submitting = false;
+        _codeSent = true;
+        _sendResult = result;
+        _infoText = isResend
+            ? 'Đã gửi lại liên kết và mã khôi phục đến hòm thư.'
+            : null;
+      });
+    } else {
+      setState(() {
+        _submitting = false;
+        _errorText =
+            auth.errorMessage ?? 'Không thể gửi email khôi phục mật khẩu.';
+      });
+    }
+  }
+
+  Future<void> _submitReset() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() {
       _submitting = true;
       _errorText = null;
+      _infoText = null;
     });
 
     final AuthController auth = context.read<AuthController>();
-    final bool ok = await auth.resetPasswordByEmail(
+    final bool ok = await auth.confirmPasswordReset(
       email: _emailController.text.trim(),
+      code: _codeController.text.trim(),
       newPassword: _newPasswordController.text,
     );
 
@@ -510,11 +629,12 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final SettingsController s = context.watch<SettingsController>();
 
     return AlertDialog(
-      title: const Text('Quên mật khẩu'),
+      title: Text(s.tr('Quên mật khẩu', 'Forgot password')),
       content: SizedBox(
-        width: 340,
+        width: 350,
         child: SingleChildScrollView(
           child: Form(
             key: _formKey,
@@ -523,80 +643,156 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Nhập email tài khoản đã đăng ký trên thiết bị để đặt lại mật khẩu mới.',
+                  _codeSent
+                      ? s.tr(
+                          'Đã gửi liên kết và mã khôi phục tới ${_emailController.text.trim()}. Nhập mã 6 số từ email để đặt lại mật khẩu.',
+                          'A recovery link and code was sent to ${_emailController.text.trim()}. Enter the 6-digit code to reset your password.',
+                        )
+                      : s.tr(
+                          'Nhập email tài khoản đã đăng ký. Hệ thống sẽ gửi liên kết và mã khôi phục đến email của bạn.',
+                          'Enter your registered email. We will send a recovery link and code to your inbox.',
+                        ),
                   style: textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
                 ),
+                if (_codeSent &&
+                    _sendResult?.isSimulated == true &&
+                    _sendResult?.code != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: colorScheme.secondaryContainer,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: SelectableText(
+                      s.tr(
+                        'Chế độ kiểm thử (chưa cấu hình EmailJS):\nMã khôi phục: ${_sendResult!.code}',
+                        'Test mode (EmailJS not configured):\nRecovery code: ${_sendResult!.code}',
+                      ),
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSecondaryContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: _emailController,
+                  enabled: !_codeSent && !_submitting,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
-                    labelText: 'Email đã đăng ký',
-                    prefixIcon: Icon(Icons.email_outlined),
+                  decoration: InputDecoration(
+                    labelText: s.tr('Email đã đăng ký', 'Registered email'),
+                    prefixIcon: const Icon(Icons.email_outlined),
                   ),
                   validator: (String? value) {
                     final String trimmed = value?.trim() ?? '';
-                    if (trimmed.isEmpty) return 'Vui lòng nhập email';
+                    if (trimmed.isEmpty) {
+                      return s.tr(
+                          'Vui lòng nhập email', 'Please enter your email');
+                    }
                     if (!widget.emailRegex.hasMatch(trimmed)) {
-                      return 'Địa chỉ email không hợp lệ';
+                      return s.tr(
+                          'Địa chỉ email không hợp lệ', 'Invalid email');
                     }
                     return null;
                   },
                 ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _newPasswordController,
-                  obscureText: _obscureNew,
-                  decoration: InputDecoration(
-                    labelText: 'Mật khẩu mới',
-                    prefixIcon: const Icon(Icons.lock_outline),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscureNew
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                      ),
-                      onPressed: () =>
-                          setState(() => _obscureNew = !_obscureNew),
+                if (_codeSent) ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _codeController,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    decoration: InputDecoration(
+                      labelText: s.tr('Mã khôi phục (6 số)', 'Recovery code'),
+                      prefixIcon: const Icon(Icons.vpn_key_outlined),
+                      counterText: '',
+                    ),
+                    validator: (String? value) {
+                      if ((value?.trim().length ?? 0) != 6) {
+                        return s.tr('Vui lòng nhập đủ 6 chữ số',
+                            'Please enter the 6-digit code');
+                      }
+                      return null;
+                    },
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed:
+                          _submitting ? null : () => _sendResetCode(isResend: true),
+                      child: Text(s.tr('Gửi lại mã', 'Resend code')),
                     ),
                   ),
-                  validator: (String? value) {
-                    if (value == null || value.length < 6) {
-                      return 'Mật khẩu mới phải có ít nhất 6 ký tự';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _confirmController,
-                  obscureText: _obscureConfirm,
-                  decoration: InputDecoration(
-                    labelText: 'Xác nhận mật khẩu mới',
-                    prefixIcon: const Icon(Icons.lock_reset_rounded),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscureConfirm
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
+                  const SizedBox(height: 4),
+                  TextFormField(
+                    controller: _newPasswordController,
+                    obscureText: _obscureNew,
+                    decoration: InputDecoration(
+                      labelText: s.tr('Mật khẩu mới', 'New password'),
+                      prefixIcon: const Icon(Icons.lock_outline),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscureNew
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                        ),
+                        onPressed: () =>
+                            setState(() => _obscureNew = !_obscureNew),
                       ),
-                      onPressed: () =>
-                          setState(() => _obscureConfirm = !_obscureConfirm),
+                    ),
+                    validator: (String? value) {
+                      if (value == null || value.length < 6) {
+                        return s.tr('Mật khẩu mới phải có ít nhất 6 ký tự',
+                            'New password must be at least 6 characters');
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _confirmController,
+                    obscureText: _obscureConfirm,
+                    decoration: InputDecoration(
+                      labelText:
+                          s.tr('Xác nhận mật khẩu mới', 'Confirm new password'),
+                      prefixIcon: const Icon(Icons.lock_reset_rounded),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscureConfirm
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                        ),
+                        onPressed: () =>
+                            setState(() => _obscureConfirm = !_obscureConfirm),
+                      ),
+                    ),
+                    validator: (String? value) {
+                      if (value != _newPasswordController.text) {
+                        return s.tr('Mật khẩu xác nhận không khớp',
+                            'Passwords do not match');
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+                if (_infoText != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    s.trMessage(_infoText!),
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.primary,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  validator: (String? value) {
-                    if (value != _newPasswordController.text) {
-                      return 'Mật khẩu xác nhận không khớp';
-                    }
-                    return null;
-                  },
-                ),
+                ],
                 if (_errorText != null) ...[
                   const SizedBox(height: 10),
                   Text(
-                    _errorText!,
+                    s.trMessage(_errorText!),
                     style: textTheme.bodySmall?.copyWith(
                       color: colorScheme.error,
                       fontWeight: FontWeight.w600,
@@ -611,17 +807,23 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
       actions: [
         TextButton(
           onPressed: _submitting ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Hủy'),
+          child: Text(s.tr('Hủy', 'Cancel')),
         ),
         FilledButton(
-          onPressed: _submitting ? null : _submit,
+          onPressed: _submitting
+              ? null
+              : (_codeSent ? _submitReset : () => _sendResetCode()),
           child: _submitting
               ? const SizedBox(
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('Đặt lại'),
+              : Text(
+                  _codeSent
+                      ? s.tr('Đặt lại', 'Reset')
+                      : s.tr('Gửi mã', 'Send code'),
+                ),
         ),
       ],
     );

@@ -6,8 +6,15 @@ class UserModel {
   /// Họ và tên hiển thị của người dùng.
   final String fullName;
 
+  final String birthDate;
+  final String phone;
+  final String job;
+
   /// Địa chỉ email (duy nhất, dùng để đăng nhập).
   final String email;
+
+  /// Đã xác thực địa chỉ email hay chưa.
+  final bool emailVerified;
 
   /// Mật khẩu đã băm bằng PBKDF2 + salt (KHÔNG lưu mật khẩu gốc).
   final String passwordHash;
@@ -18,7 +25,11 @@ class UserModel {
   const UserModel({
     this.id,
     required this.fullName,
+    this.birthDate = '',
+    this.phone = '',
+    this.job = '',
     required this.email,
+    this.emailVerified = true,
     required this.passwordHash,
     required this.createdAt,
   });
@@ -28,7 +39,11 @@ class UserModel {
     return {
       'id': id,
       'full_name': fullName,
+      'birth_date': birthDate,
+      'phone': phone,
+      'job': job,
       'email': email,
+      'email_verified': emailVerified ? 1 : 0,
       'password_hash': passwordHash,
       'created_at': createdAt,
     };
@@ -39,7 +54,11 @@ class UserModel {
     return UserModel(
       id: map['id'] as int?,
       fullName: map['full_name'] as String,
+      birthDate: map['birth_date'] as String? ?? '',
+      phone: map['phone'] as String? ?? '',
+      job: map['job'] as String? ?? '',
       email: map['email'] as String,
+      emailVerified: (map['email_verified'] as int? ?? 1) == 1,
       passwordHash: map['password_hash'] as String,
       createdAt: map['created_at'] as String,
     );
@@ -49,14 +68,22 @@ class UserModel {
   UserModel copyWith({
     int? id,
     String? fullName,
+    String? birthDate,
+    String? phone,
+    String? job,
     String? email,
+    bool? emailVerified,
     String? passwordHash,
     String? createdAt,
   }) {
     return UserModel(
       id: id ?? this.id,
       fullName: fullName ?? this.fullName,
+      birthDate: birthDate ?? this.birthDate,
+      phone: phone ?? this.phone,
+      job: job ?? this.job,
       email: email ?? this.email,
+      emailVerified: emailVerified ?? this.emailVerified,
       passwordHash: passwordHash ?? this.passwordHash,
       createdAt: createdAt ?? this.createdAt,
     );

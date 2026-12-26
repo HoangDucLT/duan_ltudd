@@ -6,32 +6,94 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user_model.dart';
 import '../services/database_helper.dart';
+import '../services/email_service.dart';
 
 /// Controller xử lý nghiệp vụ Xác thực (Đăng ký, Đăng nhập, Đăng xuất, Auto-login).
 ///
 /// Phối hợp giữa [DatabaseHelper] (SQLite) và [SharedPreferences] (lưu phiên đăng nhập).
+typedef SaveProfile = Future<int> Function(int userId, {
+  required String fullName,
+  required String birthDate,
+  required String phone,
+  required String job,
+});
+
+typedef RegisterUserFn = Future<UserModel> Function({
+  required String fullName,
+  required String email,
+  required String password,
+  bool emailVerified,
+});
+
+typedef LoginUserFn = Future<UserModel?> Function({
+  required String email,
+  required String password,
+});
+
+typedef CreateEmailTokenFn = Future<String> Function({
+  required String email,
+  required String purpose,
+});
+
+typedef VerifyEmailTokenFn = Future<bool> Function({
+  required String email,
+  required String code,
+  required String purpose,
+});
+
 class AuthController extends ChangeNotifier {
   static const String _sessionUserIdKey = 'logged_in_user_id';
+  static const String _rememberLoginKey = 'remember_login';
 
   AuthController({
     Future<UserModel?> Function(int)? getProfile,
     Future<int> Function(int, String)? saveDisplayName,
+    SaveProfile? saveProfile,
     Future<bool> Function(int, String, String)? savePassword,
+    EmailService? emailService,
+    RegisterUserFn? registerUser,
+    LoginUserFn? loginUser,
+    Future<UserModel?> Function(String)? getUserByEmail,
+    CreateEmailTokenFn? createEmailToken,
+    VerifyEmailTokenFn? verifyEmailToken,
+    Future<bool> Function(String)? markEmailVerified,
+    Future<bool> Function(String, String)? resetPassword,
   }) : _getProfile = getProfile ?? DatabaseHelper.instance.getUserById,
+       _saveProfile = saveProfile ?? DatabaseHelper.instance.updateProfile,
        _savePassword = savePassword ?? DatabaseHelper.instance.changePassword,
-       _saveDisplayName = saveDisplayName ?? DatabaseHelper.instance.updateDisplayName;
+       _saveDisplayName = saveDisplayName ?? DatabaseHelper.instance.updateDisplayName,
+       _emailService = emailService ?? EmailService(),
+       _registerUser = registerUser ?? DatabaseHelper.instance.registerUser,
+       _loginUser = loginUser ?? DatabaseHelper.instance.loginUser,
+       _getUserByEmail = getUserByEmail ?? DatabaseHelper.instance.getUserByEmail,
+       _createEmailToken = createEmailToken ?? DatabaseHelper.instance.createEmailToken,
+       _verifyEmailToken = verifyEmailToken ?? DatabaseHelper.instance.verifyAndConsumeEmailToken,
+       _markEmailVerified = markEmailVerified ?? DatabaseHelper.instance.markEmailVerified,
+       _resetPassword = resetPassword ?? DatabaseHelper.instance.resetPasswordByEmail;
 
+  final SaveProfile _saveProfile;
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
   final Future<UserModel?> Function(int) _getProfile;
   final Future<int> Function(int, String) _saveDisplayName;
   final Future<bool> Function(int, String, String) _savePassword;
+  final EmailService _emailService;
+  final RegisterUserFn _registerUser;
+  final LoginUserFn _loginUser;
+  final Future<UserModel?> Function(String) _getUserByEmail;
+  final CreateEmailTokenFn _createEmailToken;
+  final VerifyEmailTokenFn _verifyEmailToken;
+  final Future<bool> Function(String) _markEmailVerified;
+  final Future<bool> Function(String, String) _resetPassword;
 
   UserModel? _currentUser;
   bool _isLoading = false;
   bool _isInitialized = false;
+  bool _rememberLogin = true;
   bool _isGoogleInitialized = false;
   StreamSubscription<GoogleSignInAuthenticationEvent>? _googleAuthSub;
   String? _errorMessage;
+  String? _pendingVerificationEmail;
+  EmailSendResult? _lastEmailSendResult;
 
   /// Người dùng đang đăng nhập (`null` nếu chưa đăng nhập).
   UserModel? get currentUser => _currentUser;
@@ -42,8 +104,17 @@ class AuthController extends ChangeNotifier {
   /// Đã hoàn tất bước kiểm tra phiên đăng nhập khi khởi động app chưa.
   bool get isInitialized => _isInitialized;
 
+  /// Có ghi nhớ phiên đăng nhập khi mở lại ứng dụng hay không.
+  bool get rememberLogin => _rememberLogin;
+
   /// Thông báo lỗi gần nhất để hiển thị lên UI.
   String? get errorMessage => _errorMessage;
+
+  /// Email đang chờ xác nhận sau khi đăng ký hoặc đăng nhập chưa xác thực.
+  String? get pendingVerificationEmail => _pendingVerificationEmail;
+
+  /// Kết quả gửi email gần nhất (dùng để hiển thị thông báo hoặc mã mô phỏng).
+  EmailSendResult? get lastEmailSendResult => _lastEmailSendResult;
 
   /// Kiểm tra người dùng đã đăng nhập hay chưa.
   bool get isLoggedIn => _currentUser != null;
@@ -65,6 +136,13 @@ class AuthController extends ChangeNotifier {
   Future<void> checkLoginStatus() async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
+      _rememberLogin = prefs.getBool(_rememberLoginKey) ?? true;
+
+      if (!_rememberLogin) {
+        await prefs.remove(_sessionUserIdKey);
+        return;
+      }
+
       final int? savedUserId = prefs.getInt(_sessionUserIdKey);
 
       if (savedUserId != null) {
@@ -84,9 +162,9 @@ class AuthController extends ChangeNotifier {
     }
   }
 
-  /// Đăng ký tài khoản mới và tự động đăng nhập sau khi thành công.
+  /// Đăng ký tài khoản mới và gửi email xác nhận đến hòm thư.
   ///
-  /// Trả về `true` nếu thành công, `false` nếu thất bại (xem [errorMessage]).
+  /// Trả về `true` nếu tạo tài khoản thành công (chưa tự đăng nhập cho tới khi xác nhận email).
   Future<bool> register({
     required String fullName,
     required String email,
@@ -94,16 +172,30 @@ class AuthController extends ChangeNotifier {
   }) async {
     _setLoading(true);
     _errorMessage = null;
+    _lastEmailSendResult = null;
 
     try {
-      final UserModel createdUser = await _dbHelper.registerUser(
+      final UserModel createdUser = await _registerUser(
         fullName: fullName,
         email: email,
         password: password,
+        emailVerified: false,
       );
 
-      _currentUser = createdUser;
-      await _saveSession(createdUser.id);
+      _pendingVerificationEmail = createdUser.email;
+      final String code = await _createEmailToken(
+        email: createdUser.email,
+        purpose: 'verify_email',
+      );
+      _lastEmailSendResult = await _emailService.sendVerificationEmail(
+        email: createdUser.email,
+        fullName: createdUser.fullName,
+        code: code,
+      );
+      if (_lastEmailSendResult?.success == false) {
+        _errorMessage = _lastEmailSendResult?.errorMessage ??
+            'Không thể gửi email xác nhận.';
+      }
       return true;
     } on StateError catch (e) {
       _errorMessage = e.message;
@@ -117,18 +209,89 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  /// Gửi lại email xác nhận cho tài khoản chưa kích hoạt.
+  Future<EmailSendResult?> resendVerificationEmail(String email) async {
+    _setLoading(true);
+    _errorMessage = null;
+    try {
+      final UserModel? user = await _getUserByEmail(email);
+      if (user == null) {
+        _errorMessage = 'Không tìm thấy tài khoản nào với email này.';
+        return null;
+      }
+      final String code = await _createEmailToken(
+        email: user.email,
+        purpose: 'verify_email',
+      );
+      final EmailSendResult result = await _emailService.sendVerificationEmail(
+        email: user.email,
+        fullName: user.fullName,
+        code: code,
+      );
+      _lastEmailSendResult = result;
+      if (!result.success) {
+        _errorMessage = result.errorMessage ?? 'Không thể gửi email xác nhận.';
+      }
+      return result;
+    } catch (e, stackTrace) {
+      _errorMessage = 'Không thể gửi email xác nhận. Vui lòng thử lại.';
+      debugPrint('Lỗi gửi lại email xác nhận: $e\n$stackTrace');
+      return null;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Xác nhận email bằng mã từ hòm thư / liên kết và đăng nhập vào ứng dụng.
+  Future<bool> verifyEmailWithCode({
+    required String email,
+    required String code,
+  }) async {
+    _setLoading(true);
+    _errorMessage = null;
+    try {
+      final bool valid = await _verifyEmailToken(
+        email: email,
+        code: code,
+        purpose: 'verify_email',
+      );
+      if (!valid) {
+        _errorMessage = 'Mã xác nhận không đúng hoặc đã hết hạn.';
+        return false;
+      }
+      await _markEmailVerified(email);
+      final UserModel? user = await _getUserByEmail(email);
+      if (user == null) {
+        _errorMessage = 'Không tìm thấy tài khoản nào với email này.';
+        return false;
+      }
+      _currentUser = user.copyWith(emailVerified: true);
+      _pendingVerificationEmail = null;
+      _lastEmailSendResult = null;
+      await _syncSessionForRememberLogin(user.id);
+      return true;
+    } catch (e, stackTrace) {
+      _errorMessage = 'Không thể xác nhận email. Vui lòng thử lại.';
+      debugPrint('Lỗi xác nhận email: $e\n$stackTrace');
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
   /// Đăng nhập với email và mật khẩu.
   ///
-  /// Trả về `true` nếu đúng thông tin, `false` nếu sai (xem [errorMessage]).
+  /// Trả về `true` nếu đúng thông tin, `false` nếu sai hoặc chưa xác nhận email.
   Future<bool> login({
     required String email,
     required String password,
   }) async {
     _setLoading(true);
     _errorMessage = null;
+    _pendingVerificationEmail = null;
 
     try {
-      final UserModel? user = await _dbHelper.loginUser(
+      final UserModel? user = await _loginUser(
         email: email,
         password: password,
       );
@@ -138,12 +301,49 @@ class AuthController extends ChangeNotifier {
         return false;
       }
 
+      if (!user.emailVerified) {
+        _pendingVerificationEmail = user.email;
+        _errorMessage =
+            'Email chưa được xác nhận. Vui lòng kiểm tra hòm thư để xác nhận tài khoản.';
+        return false;
+      }
+
       _currentUser = user;
-      await _saveSession(user.id);
+      await _syncSessionForRememberLogin(user.id);
       return true;
     } catch (e, stackTrace) {
       _errorMessage = 'Đăng nhập thất bại: $e';
       debugPrint('Lỗi đăng nhập: $e\n$stackTrace');
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  Future<bool> updateProfile({
+    required String fullName,
+    required String birthDate,
+    required String phone,
+    required String job,
+  }) async {
+    final user = _currentUser;
+    final name = fullName.trim();
+    if (user?.id == null || name.isEmpty || _isLoading) return false;
+    _errorMessage = null;
+    _setLoading(true);
+    try {
+      final count = await _saveProfile(user!.id!,
+        fullName: name, birthDate: birthDate.trim(),
+        phone: phone.trim(), job: job.trim());
+      if (count == 0 || _currentUser?.id != user.id) {
+        _errorMessage = 'Không cập nhật được hồ sơ.';
+        return false;
+      }
+      _currentUser = user.copyWith(fullName: name, birthDate: birthDate.trim(),
+        phone: phone.trim(), job: job.trim());
+      return true;
+    } catch (_) {
+      _errorMessage = 'Không cập nhật được hồ sơ.';
       return false;
     } finally {
       _setLoading(false);
@@ -204,7 +404,84 @@ class AuthController extends ChangeNotifier {
     }
   }
 
-  /// Đặt lại mật khẩu theo email (luồng Quên mật khẩu cục bộ).
+  /// Bước 1 Quên mật khẩu: kiểm tra email và gửi liên kết/mã khôi phục đến hòm thư.
+  Future<EmailSendResult?> requestPasswordReset(String email) async {
+    _errorMessage = null;
+    _lastEmailSendResult = null;
+    _setLoading(true);
+    try {
+      final UserModel? user = await _getUserByEmail(email);
+      if (user == null) {
+        _errorMessage = 'Không tìm thấy tài khoản nào với email này.';
+        return null;
+      }
+      final String code = await _createEmailToken(
+        email: user.email,
+        purpose: 'reset_password',
+      );
+      final EmailSendResult result = await _emailService.sendPasswordResetEmail(
+        email: user.email,
+        fullName: user.fullName,
+        code: code,
+      );
+      _lastEmailSendResult = result;
+      if (!result.success) {
+        _errorMessage =
+            result.errorMessage ?? 'Không thể gửi email khôi phục mật khẩu.';
+        return null;
+      }
+      return result;
+    } catch (e, stackTrace) {
+      _errorMessage = 'Không thể gửi email khôi phục mật khẩu.';
+      debugPrint('Lỗi gửi email khôi phục: $e\n$stackTrace');
+      return null;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Bước 2 Quên mật khẩu: xác thực mã khôi phục và đặt mật khẩu mới.
+  Future<bool> confirmPasswordReset({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    _errorMessage = null;
+    if (newPassword.length < 6) {
+      _errorMessage = 'Mật khẩu mới phải có ít nhất 6 ký tự.';
+      notifyListeners();
+      return false;
+    }
+
+    _setLoading(true);
+    try {
+      final bool valid = await _verifyEmailToken(
+        email: email,
+        code: code,
+        purpose: 'reset_password',
+      );
+      if (!valid) {
+        _errorMessage = 'Mã khôi phục không đúng hoặc đã hết hạn.';
+        return false;
+      }
+      final bool updated = await _resetPassword(email, newPassword);
+      if (!updated) {
+        _errorMessage = 'Không tìm thấy tài khoản nào với email này.';
+        return false;
+      }
+      await _markEmailVerified(email);
+      _lastEmailSendResult = null;
+      return true;
+    } catch (e, stackTrace) {
+      _errorMessage = 'Không thể đặt lại mật khẩu. Vui lòng thử lại.';
+      debugPrint('Lỗi đặt lại mật khẩu: $e\n$stackTrace');
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Đặt lại mật khẩu theo email (giữ tương thích nội bộ nếu cần gọi trực tiếp).
   Future<bool> resetPasswordByEmail({
     required String email,
     required String newPassword,
@@ -218,7 +495,7 @@ class AuthController extends ChangeNotifier {
 
     _setLoading(true);
     try {
-      final bool updated = await _dbHelper.resetPasswordByEmail(
+      final bool updated = await _resetPassword(
         email,
         newPassword,
       );
@@ -263,8 +540,19 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  Future<bool>? _pendingGoogleSignIn;
+
+  /// `authenticate()` và `authenticationEvents` có thể cùng báo một lần đăng nhập,
+  /// nên hai lời gọi đồng thời dùng chung một kết quả (tránh chèn trùng email).
+  Future<bool> _completeGoogleSignIn(GoogleSignInAccount googleAccount) {
+    return _pendingGoogleSignIn ??=
+        _saveGoogleAccount(googleAccount).whenComplete(() {
+      _pendingGoogleSignIn = null;
+    });
+  }
+
   /// Hoàn tất đăng nhập vào SQLite sau khi Google trả về [googleAccount].
-  Future<bool> _completeGoogleSignIn(GoogleSignInAccount googleAccount) async {
+  Future<bool> _saveGoogleAccount(GoogleSignInAccount googleAccount) async {
     _setLoading(true);
     _errorMessage = null;
     try {
@@ -279,7 +567,7 @@ class AuthController extends ChangeNotifier {
       );
 
       _currentUser = user;
-      await _saveSession(user.id);
+      await _syncSessionForRememberLogin(user.id);
       return true;
     } catch (e, stackTrace) {
       _errorMessage = 'Không thể lưu tài khoản Google: $e';
@@ -355,6 +643,31 @@ class AuthController extends ChangeNotifier {
     _currentUser = null;
     _errorMessage = null;
     notifyListeners();
+  }
+
+  /// Bật hoặc tắt tùy chọn ghi nhớ đăng nhập và lưu vào `SharedPreferences`.
+  Future<void> setRememberLogin(bool value) async {
+    if (_rememberLogin == value) return;
+    _rememberLogin = value;
+    notifyListeners();
+
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_rememberLoginKey, value);
+    await _syncSessionForRememberLogin(_currentUser?.id, prefs: prefs);
+  }
+
+  /// Đồng bộ phiên lưu trữ theo tùy chọn [_rememberLogin].
+  Future<void> _syncSessionForRememberLogin(
+    int? userId, {
+    SharedPreferences? prefs,
+  }) async {
+    if (_rememberLogin) {
+      await _saveSession(userId);
+    } else {
+      final SharedPreferences store =
+          prefs ?? await SharedPreferences.getInstance();
+      await store.remove(_sessionUserIdKey);
+    }
   }
 
   /// Lưu ID người dùng đang đăng nhập vào `SharedPreferences`.

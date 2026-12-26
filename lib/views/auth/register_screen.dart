@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../controllers/auth_controller.dart';
+import '../../controllers/settings_controller.dart';
+import 'email_verification_dialog.dart';
 
 /// Màn hình Đăng ký tài khoản mới (Material 3, có validate đầy đủ).
 class RegisterScreen extends StatefulWidget {
@@ -52,22 +54,49 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!mounted) return;
 
     if (success) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Đăng ký thành công! Đang vào trang chính...'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      // Quay về route gốc; `main.dart` sẽ tự hiển thị `MainScreen`
-      Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+      final String targetEmail =
+          authController.pendingVerificationEmail ?? _emailController.text.trim();
+      final bool? verified = await showEmailVerificationDialog(
+        context,
+        email: targetEmail,
+        initialSendResult: authController.lastEmailSendResult,
+      );
+
+      if (!mounted) return;
+      if (verified == true) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(context.read<SettingsController>().tr(
+                  'Xác nhận email thành công! Đang vào trang chính...',
+                  'Email verified! Opening the app...')),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        // Quay về route gốc; `main.dart` sẽ tự hiển thị `MainScreen`
+        Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+      } else {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(context.read<SettingsController>().tr(
+                  'Tài khoản đã tạo. Vui lòng xác nhận email trước khi đăng nhập.',
+                  'Account created. Please verify your email before logging in.')),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        Navigator.of(context).pop();
+      }
     } else if (authController.errorMessage != null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(authController.errorMessage!),
+            content: Text(context
+                .read<SettingsController>()
+                .trMessage(authController.errorMessage!)),
             backgroundColor: Theme.of(context).colorScheme.error,
             behavior: SnackBarBehavior.floating,
           ),
@@ -79,10 +108,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final SettingsController s = context.watch<SettingsController>();
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tạo tài khoản'),
+        title: Text(s.tr('Tạo tài khoản', 'Create account')),
       ),
       body: SafeArea(
         child: Center(
@@ -94,7 +124,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Bắt đầu hành trình tài chính',
+                    s.tr('Bắt đầu hành trình tài chính',
+                        'Start your finance journey'),
                     textAlign: TextAlign.center,
                     style: textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
@@ -102,7 +133,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Tạo tài khoản miễn phí để theo dõi thu chi mỗi ngày',
+                    s.tr('Tạo tài khoản miễn phí để theo dõi thu chi mỗi ngày',
+                        'Create a free account to track daily income and spending'),
                     textAlign: TextAlign.center,
                     style: textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
@@ -124,18 +156,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               controller: _fullNameController,
                               textCapitalization: TextCapitalization.words,
                               textInputAction: TextInputAction.next,
-                              decoration: const InputDecoration(
-                                labelText: 'Họ và tên',
-                                hintText: 'ví dụ: Nguyễn Văn A',
-                                prefixIcon: Icon(Icons.person_outline),
+                              decoration: InputDecoration(
+                                labelText: s.tr('Họ và tên', 'Full name'),
+                                hintText: s.tr('ví dụ: Nguyễn Văn A', 'e.g. John Smith'),
+                                prefixIcon: const Icon(Icons.person_outline),
                               ),
                               validator: (String? value) {
                                 final String trimmed = value?.trim() ?? '';
                                 if (trimmed.isEmpty) {
-                                  return 'Vui lòng nhập họ và tên';
+                                  return s.tr('Vui lòng nhập họ và tên',
+                                      'Please enter your name');
                                 }
                                 if (trimmed.length < 2) {
-                                  return 'Họ và tên quá ngắn';
+                                  return s.tr('Họ và tên quá ngắn', 'Name is too short');
                                 }
                                 return null;
                               },
@@ -148,18 +181,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               keyboardType: TextInputType.emailAddress,
                               textInputAction: TextInputAction.next,
                               autocorrect: false,
-                              decoration: const InputDecoration(
+                              decoration: InputDecoration(
                                 labelText: 'Email',
-                                hintText: 'ví dụ: sinhvien@email.com',
-                                prefixIcon: Icon(Icons.email_outlined),
+                                hintText: s.tr('ví dụ: sinhvien@email.com',
+                                    'e.g. student@email.com'),
+                                prefixIcon: const Icon(Icons.email_outlined),
                               ),
                               validator: (String? value) {
                                 final String trimmed = value?.trim() ?? '';
                                 if (trimmed.isEmpty) {
-                                  return 'Vui lòng nhập email';
+                                  return s.tr('Vui lòng nhập email',
+                                      'Please enter your email');
                                 }
                                 if (!_emailRegex.hasMatch(trimmed)) {
-                                  return 'Địa chỉ email không hợp lệ';
+                                  return s.tr('Địa chỉ email không hợp lệ',
+                                      'Invalid email');
                                 }
                                 return null;
                               },
@@ -172,13 +208,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               obscureText: _obscurePassword,
                               textInputAction: TextInputAction.next,
                               decoration: InputDecoration(
-                                labelText: 'Mật khẩu',
-                                hintText: 'Ít nhất 6 ký tự',
+                                labelText: s.tr('Mật khẩu', 'Password'),
+                                hintText: s.tr('Ít nhất 6 ký tự', 'At least 6 characters'),
                                 prefixIcon: const Icon(Icons.lock_outline),
                                 suffixIcon: IconButton(
                                   tooltip: _obscurePassword
-                                      ? 'Hiện mật khẩu'
-                                      : 'Ẩn mật khẩu',
+                                      ? s.tr('Hiện mật khẩu', 'Show password')
+                                      : s.tr('Ẩn mật khẩu', 'Hide password'),
                                   icon: Icon(
                                     _obscurePassword
                                         ? Icons.visibility_outlined
@@ -193,10 +229,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ),
                               validator: (String? value) {
                                 if (value == null || value.isEmpty) {
-                                  return 'Vui lòng nhập mật khẩu';
+                                  return s.tr('Vui lòng nhập mật khẩu',
+                                      'Please enter your password');
                                 }
                                 if (value.length < 6) {
-                                  return 'Mật khẩu phải có ít nhất 6 ký tự';
+                                  return s.tr('Mật khẩu phải có ít nhất 6 ký tự',
+                                      'Password must be at least 6 characters');
                                 }
                                 return null;
                               },
@@ -210,14 +248,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               textInputAction: TextInputAction.done,
                               onFieldSubmitted: (_) => _handleRegister(),
                               decoration: InputDecoration(
-                                labelText: 'Xác nhận mật khẩu',
-                                hintText: 'Nhập lại mật khẩu ở trên',
+                                labelText: s.tr('Xác nhận mật khẩu', 'Confirm password'),
+                                hintText: s.tr('Nhập lại mật khẩu ở trên',
+                                    'Re-enter the password above'),
                                 prefixIcon:
                                     const Icon(Icons.lock_reset_outlined),
                                 suffixIcon: IconButton(
                                   tooltip: _obscureConfirmPassword
-                                      ? 'Hiện mật khẩu'
-                                      : 'Ẩn mật khẩu',
+                                      ? s.tr('Hiện mật khẩu', 'Show password')
+                                      : s.tr('Ẩn mật khẩu', 'Hide password'),
                                   icon: Icon(
                                     _obscureConfirmPassword
                                         ? Icons.visibility_outlined
@@ -233,10 +272,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ),
                               validator: (String? value) {
                                 if (value == null || value.isEmpty) {
-                                  return 'Vui lòng xác nhận mật khẩu';
+                                  return s.tr('Vui lòng xác nhận mật khẩu',
+                                      'Please confirm your password');
                                 }
                                 if (value != _passwordController.text) {
-                                  return 'Mật khẩu xác nhận không khớp';
+                                  return s.tr('Mật khẩu xác nhận không khớp',
+                                      'Passwords do not match');
                                 }
                                 return null;
                               },
@@ -266,9 +307,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                             strokeWidth: 2.5,
                                           ),
                                         )
-                                      : const Text(
-                                          'Đăng ký',
-                                          style: TextStyle(
+                                      : Text(
+                                          s.tr('Đăng ký', 'Sign up'),
+                                          style: const TextStyle(
                                             fontSize: 16,
                                             fontWeight: FontWeight.w600,
                                           ),
@@ -284,20 +325,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   const SizedBox(height: 16),
 
                   // Quay lại màn hình Đăng nhập
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        'Đã có tài khoản?',
+                        s.tr('Đã có tài khoản?', 'Have an account?'),
                         style: textTheme.bodyMedium?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                       TextButton(
                         onPressed: () => Navigator.of(context).pop(),
-                        child: const Text(
-                          'Đăng nhập',
-                          style: TextStyle(fontWeight: FontWeight.bold),
+                        child: Text(
+                          s.tr('Đăng nhập', 'Log in'),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),
                     ],
