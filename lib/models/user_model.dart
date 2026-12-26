@@ -15,12 +15,24 @@ class UserModel {
   /// Thời điểm tạo tài khoản theo chuẩn ISO-8601 (ví dụ: 2026-12-26T09:45:00.000).
   final String createdAt;
 
+  /// Ngày sinh dạng `yyyy-MM-dd` (chuỗi rỗng nếu chưa cập nhật).
+  final String birthDate;
+
+  /// Số điện thoại (chuỗi rỗng nếu chưa cập nhật).
+  final String phone;
+
+  /// Nghề nghiệp (chuỗi rỗng nếu chưa cập nhật).
+  final String job;
+
   const UserModel({
     this.id,
     required this.fullName,
     required this.email,
     required this.passwordHash,
     required this.createdAt,
+    this.birthDate = '',
+    this.phone = '',
+    this.job = '',
   });
 
   /// Chuyển đổi đối tượng [UserModel] thành [Map] để ghi vào SQLite.
@@ -31,6 +43,9 @@ class UserModel {
       'email': email,
       'password_hash': passwordHash,
       'created_at': createdAt,
+      'birth_date': birthDate,
+      'phone': phone,
+      'job': job,
     };
   }
 
@@ -42,6 +57,9 @@ class UserModel {
       email: map['email'] as String,
       passwordHash: map['password_hash'] as String,
       createdAt: map['created_at'] as String,
+      birthDate: map['birth_date'] as String? ?? '',
+      phone: map['phone'] as String? ?? '',
+      job: map['job'] as String? ?? '',
     );
   }
 
@@ -52,6 +70,9 @@ class UserModel {
     String? email,
     String? passwordHash,
     String? createdAt,
+    String? birthDate,
+    String? phone,
+    String? job,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -59,6 +80,9 @@ class UserModel {
       email: email ?? this.email,
       passwordHash: passwordHash ?? this.passwordHash,
       createdAt: createdAt ?? this.createdAt,
+      birthDate: birthDate ?? this.birthDate,
+      phone: phone ?? this.phone,
+      job: job ?? this.job,
     );
   }
 

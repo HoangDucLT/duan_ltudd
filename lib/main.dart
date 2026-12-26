@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import 'controllers/auth_controller.dart';
+import 'controllers/settings_controller.dart';
 import 'controllers/theme_controller.dart';
 import 'views/auth/login_screen.dart';
 import 'views/main_screen.dart';
@@ -146,18 +147,33 @@ class ExpenseTrackerApp extends StatelessWidget {
         ChangeNotifierProvider<ThemeController>(
           create: (_) => ThemeController()..loadTheme(),
         ),
+        ChangeNotifierProvider<SettingsController>(
+          create: (_) => SettingsController()..loadSettings(),
+        ),
         ChangeNotifierProvider<AuthController>(
           create: (_) => AuthController()..checkLoginStatus(),
         ),
       ],
-      child: Consumer<ThemeController>(
+      child: Consumer2<ThemeController, SettingsController>(
         builder: (
           BuildContext context,
           ThemeController themeController,
+          SettingsController settings,
           Widget? _,
         ) {
           return MaterialApp(
-            title: 'Quản lý chi tiêu cá nhân',
+            title: settings.tr(
+              'Quản lý chi tiêu cá nhân',
+              'Personal Expense Tracker',
+            ),
+            builder: (BuildContext context, Widget? child) {
+              return MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(settings.fontScale),
+                ),
+                child: child ?? const SizedBox.shrink(),
+              );
+            },
             debugShowCheckedModeBanner: false,
             themeMode: themeController.themeMode,
             theme: _buildLightTheme(),

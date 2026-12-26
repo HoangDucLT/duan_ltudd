@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../services/database_helper.dart';
+import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 
 /// Màn hình Đăng nhập (Material 3, hỗ trợ Light/Dark Mode).
@@ -69,6 +70,21 @@ class _LoginScreenState extends State<LoginScreen> {
         builder: (_) => const RegisterScreen(),
       ),
     );
+  }
+
+  /// Điều hướng sang màn hình Quên mật khẩu.
+  Future<void> _goToForgotPassword() async {
+    context.read<AuthController>().clearError();
+    final String? resetEmail = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) => ForgotPasswordScreen(
+          initialEmail: _emailController.text.trim(),
+        ),
+      ),
+    );
+    if (!mounted || resetEmail == null || resetEmail.isEmpty) return;
+    _emailController.text = resetEmail;
+    _passwordController.clear();
   }
 
   @override
@@ -247,6 +263,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ],
+                  ),
+                  Center(
+                    child: TextButton(
+                      onPressed: _goToForgotPassword,
+                      child: const Text('Quên mật khẩu?'),
+                    ),
                   ),
                   const SizedBox(height: 12),
 

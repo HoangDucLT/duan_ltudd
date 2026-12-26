@@ -56,12 +56,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           const SnackBar(
-            content: Text('Đăng ký thành công! Đang vào trang chính...'),
+            content: Text('Đăng ký thành công! Vui lòng đăng nhập.'),
             behavior: SnackBarBehavior.floating,
           ),
         );
-      // Quay về route gốc; `main.dart` sẽ tự hiển thị `MainScreen`
-      Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+      // Quay lại màn hình Đăng nhập để người dùng tự đăng nhập
+      Navigator.of(context).pop();
     } else if (authController.errorMessage != null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()

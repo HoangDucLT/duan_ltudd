@@ -24,7 +24,8 @@ class DatabaseHelper {
 
   static const String _databaseName = 'quan_ly_chi_tieu.db';
   // Tăng version lên 2 để các máy đã chạy v1 tự động được nạp dữ liệu mẫu qua _onUpgrade
-  static const int _databaseVersion = 2;
+  // Version 3: thêm ngày sinh, số điện thoại, nghề nghiệp cho bảng users
+  static const int _databaseVersion = 3;
 
   // Tài khoản dùng thử (seed tự động để nhóm kiểm thử và demo đồ án)
   static const String demoEmail = 'demo@gmail.com';
@@ -84,8 +85,26 @@ class DatabaseHelper {
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     // Đảm bảo luôn đủ 4 bảng phòng trường hợp DB cũ bị thiếu bảng
     await _createTables(db);
+    // Phải thêm cột trước khi nạp dữ liệu mẫu vì UserModel.toMap() có các cột mới
+    await _addProfileColumns(db);
     if (oldVersion < 2) {
       await _seedDemoData(db);
+    }
+  }
+
+  /// Thêm các cột hồ sơ còn thiếu vào bảng `users` (giữ nguyên dữ liệu cũ).
+  Future<void> _addProfileColumns(Database db) async {
+    final List<Map<String, dynamic>> info =
+        await db.rawQuery('PRAGMA table_info($tableUsers)');
+    final Set<String> existing = {
+      for (final row in info) row['name'] as String,
+    };
+    for (final String column in ['birth_date', 'phone', 'job']) {
+      if (!existing.contains(column)) {
+        await db.execute(
+          "ALTER TABLE $tableUsers ADD COLUMN $column TEXT NOT NULL DEFAULT ''",
+        );
+      }
     }
   }
 
@@ -98,7 +117,10 @@ class DatabaseHelper {
         full_name TEXT NOT NULL,
         email TEXT NOT NULL UNIQUE,
         password_hash TEXT NOT NULL,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        birth_date TEXT NOT NULL DEFAULT '',
+        phone TEXT NOT NULL DEFAULT '',
+        job TEXT NOT NULL DEFAULT ''
       )
     ''');
 
@@ -542,6 +564,25 @@ class DatabaseHelper {
       where: 'id = ?',
       whereArgs: [user.id],
     );
+  }
+
+  /// Đặt lại mật khẩu cho tài khoản theo [email].
+  ///
+  /// Trả về `true` nếu cập nhật thành công, `false` nếu không tìm thấy email.
+  Future<bool> resetPasswordByEmail({
+    required String email,
+    required String newPassword,
+  }) async {
+    final Database db = await database;
+    final String normalizedEmail = normalizeEmail(email);
+
+    final int updatedRows = await db.update(
+      tableUsers,
+      <String, Object?>{'password_hash': hashPassword(newPassword)},
+      where: 'email = ?',
+      whereArgs: [normalizedEmail],
+    );
+    return updatedRows > 0;
   }
 
   /// Xóa người dùng theo [id] (giao dịch và ngân sách liên quan tự xóa theo CASCADE).

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../controllers/settings_controller.dart';
 import 'settings/settings_screen.dart';
 
 /// Màn hình chính sau khi đăng nhập, chứa `BottomNavigationBar` 4 tab:
@@ -17,69 +19,73 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
 
-  // Giữ danh sách các màn hình con cố định để dùng với IndexedStack
-  // (giúp giữ nguyên trạng thái cuộn/lọc khi người dùng chuyển qua lại các tab).
-  late final List<Widget> _pages = const [
-    _PlaceholderTab(
-      title: 'Trang chủ',
-      owner: 'Thành viên 2',
-      description: 'Hiển thị tổng số dư, thu/chi trong tháng và giao dịch gần đây.',
-      icon: Icons.home_rounded,
-    ),
-    _PlaceholderTab(
-      title: 'Giao dịch',
-      owner: 'Thành viên 2',
-      description: 'Quản lý danh sách giao dịch, thêm/sửa/xóa và lọc theo danh mục.',
-      icon: Icons.receipt_long_rounded,
-    ),
-    _PlaceholderTab(
-      title: 'Thống kê',
-      owner: 'Thành viên 3',
-      description: 'Biểu đồ tròn/cột (fl_chart), hạn mức ngân sách và xuất CSV.',
-      icon: Icons.pie_chart_rounded,
-    ),
-    SettingsScreen(),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final SettingsController settings = context.watch<SettingsController>();
+
+    final List<Widget> pages = [
+      _PlaceholderTab(
+        title: settings.tr('Trang chủ', 'Home'),
+        owner: settings.tr('Thành viên 2', 'Member 2'),
+        description: settings.tr(
+          'Hiển thị tổng số dư, thu/chi trong tháng và giao dịch gần đây.',
+          'Shows total balance, monthly income/expense, and recent transactions.',
+        ),
+        icon: Icons.home_rounded,
+      ),
+      _PlaceholderTab(
+        title: settings.tr('Giao dịch', 'Transactions'),
+        owner: settings.tr('Thành viên 2', 'Member 2'),
+        description: settings.tr(
+          'Quản lý danh sách giao dịch, thêm/sửa/xóa và lọc theo danh mục.',
+          'Manage transactions: add, edit, delete, and filter by category.',
+        ),
+        icon: Icons.receipt_long_rounded,
+      ),
+      _PlaceholderTab(
+        title: settings.tr('Thống kê', 'Statistics'),
+        owner: settings.tr('Thành viên 3', 'Member 3'),
+        description: settings.tr(
+          'Biểu đồ tròn/cột (fl_chart), hạn mức ngân sách và xuất CSV.',
+          'Pie/bar charts (fl_chart), budget limits, and CSV export.',
+        ),
+        icon: Icons.pie_chart_rounded,
+      ),
+      const SettingsScreen(),
+    ];
 
     return Scaffold(
       body: IndexedStack(
         index: _currentIndex,
-        children: _pages,
+        children: pages,
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
         type: BottomNavigationBarType.fixed,
         selectedItemColor: colorScheme.primary,
         unselectedItemColor: colorScheme.onSurfaceVariant,
-        onTap: (int index) {
-          setState(() {
-            _currentIndex = index;
-          });
-        },
-        items: const [
+        onTap: (int index) => setState(() => _currentIndex = index),
+        items: [
           BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home_rounded),
-            label: 'Trang chủ',
+            icon: const Icon(Icons.home_outlined),
+            activeIcon: const Icon(Icons.home_rounded),
+            label: settings.tr('Trang chủ', 'Home'),
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.receipt_long_outlined),
-            activeIcon: Icon(Icons.receipt_long_rounded),
-            label: 'Giao dịch',
+            icon: const Icon(Icons.receipt_long_outlined),
+            activeIcon: const Icon(Icons.receipt_long_rounded),
+            label: settings.tr('Giao dịch', 'Transactions'),
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.pie_chart_outline_rounded),
-            activeIcon: Icon(Icons.pie_chart_rounded),
-            label: 'Thống kê',
+            icon: const Icon(Icons.pie_chart_outline_rounded),
+            activeIcon: const Icon(Icons.pie_chart_rounded),
+            label: settings.tr('Thống kê', 'Statistics'),
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.settings_outlined),
-            activeIcon: Icon(Icons.settings_rounded),
-            label: 'Cài đặt',
+            icon: const Icon(Icons.settings_outlined),
+            activeIcon: const Icon(Icons.settings_rounded),
+            label: settings.tr('Cài đặt', 'Settings'),
           ),
         ],
       ),
@@ -105,11 +111,10 @@ class _PlaceholderTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final SettingsController settings = context.watch<SettingsController>();
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-      ),
+      appBar: AppBar(title: Text(title)),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -133,7 +138,7 @@ class _PlaceholderTab extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Tab $title',
+                    settings.tr('Tab {0}', '{0} Tab').replaceAll('{0}', title),
                     style: textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -141,7 +146,7 @@ class _PlaceholderTab extends StatelessWidget {
                   const SizedBox(height: 8),
                   Chip(
                     avatar: const Icon(Icons.person_outline, size: 18),
-                    label: Text('Phụ trách: $owner'),
+                    label: Text('${settings.tr('Phụ trách', 'Owner')}: $owner'),
                   ),
                   const SizedBox(height: 12),
                   Text(
