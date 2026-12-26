@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../controllers/stats_budget_controller.dart';
 import 'home/home_screen.dart';
 import 'settings/settings_screen.dart';
 import 'stats/stats_screen.dart';
@@ -47,6 +49,10 @@ class _MainScreenState extends State<MainScreen> {
           setState(() {
             _currentIndex = index;
           });
+          // Tự động làm mới thống kê & ngân sách khi chuyển sang tab Thống kê
+          if (index == 2) {
+            context.read<StatsBudgetController>().loadAllData();
+          }
         },
         items: const [
           BottomNavigationBarItem(

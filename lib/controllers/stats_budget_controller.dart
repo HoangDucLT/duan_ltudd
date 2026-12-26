@@ -60,6 +60,7 @@ class StatsBudgetController extends ChangeNotifier {
 
   int? _userId;
   DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  String _pieType = 'expense'; // 'expense' hoặc 'income'
 
   List<CategoryExpenseStat> _categoryExpenses = [];
   List<MonthlyIncomeExpenseStat> _sixMonthsStats = [];
@@ -81,16 +82,28 @@ class StatsBudgetController extends ChangeNotifier {
   List<MonthlyIncomeExpenseStat> get sixMonthsStats => _sixMonthsStats;
   List<BudgetStatusItem> get budgetItems => _budgetItems;
   List<CategoryModel> get expenseCategories => _expenseCategories;
+  String get pieType => _pieType;
 
   bool get isLoading => _isLoading;
   bool get isExporting => _isExporting;
   String? get errorMessage => _errorMessage;
 
-  /// Tổng chi tiêu trong tháng đang chọn (cộng từ biểu đồ tròn).
-  double get totalExpenseInMonth => _categoryExpenses.fold(
+  /// Tổng tiền theo loại đang chọn của biểu đồ tròn (chi tiêu hoặc thu nhập).
+  double get totalPieAmountInMonth => _categoryExpenses.fold(
         0,
         (double sum, CategoryExpenseStat item) => sum + item.totalAmount,
       );
+
+  /// Tổng thu nhập của tháng đang chọn (lấy từ phần tử cuối cùng của thống kê 6 tháng).
+  double get totalIncomeInMonth =>
+      _sixMonthsStats.isEmpty ? 0 : _sixMonthsStats.last.totalIncome;
+
+  /// Tổng chi tiêu của tháng đang chọn (lấy từ phần tử cuối cùng của thống kê 6 tháng).
+  double get totalExpenseInMonth =>
+      _sixMonthsStats.isEmpty ? 0 : _sixMonthsStats.last.totalExpense;
+
+  /// Chênh lệch (Thu - Chi) trong tháng đang chọn.
+  double get balanceInMonth => totalIncomeInMonth - totalExpenseInMonth;
 
   /// Số lượng danh mục đã vượt quá 100% ngân sách.
   int get exceededBudgetCount => _budgetItems
@@ -132,7 +145,11 @@ class StatsBudgetController extends ChangeNotifier {
 
       // Chạy song song các truy vấn độc lập để tăng tốc tải màn hình
       final results = await Future.wait([
-        _dao.getExpenseByCategoryInMonth(userId: uid, monthYear: monthYear),
+        _dao.getCategoryStatsInMonth(
+          userId: uid,
+          monthYear: monthYear,
+          type: _pieType,
+        ),
         _dao.getLast6MonthsSummary(userId: uid, endMonth: _selectedMonth),
         _dao.getBudgetsWithSpentInMonth(userId: uid, monthYear: monthYear),
         _dao.getExpenseCategories(),
@@ -163,6 +180,27 @@ class StatsBudgetController extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  /// Đổi loại biểu đồ tròn (`'expense'` hoặc `'income'`) và tải lại dữ liệu biểu đồ tròn.
+  Future<void> setPieType(String type) async {
+    if (type == _pieType) return;
+    _pieType = type;
+    final int? uid = _userId;
+    if (uid == null) {
+      notifyListeners();
+      return;
+    }
+    try {
+      _categoryExpenses = await _dao.getCategoryStatsInMonth(
+        userId: uid,
+        monthYear: selectedMonthYear,
+        type: _pieType,
+      );
+    } catch (e) {
+      debugPrint('Lỗi đổi loại biểu đồ tròn: $e');
+    }
+    notifyListeners();
   }
 
   /// Đổi tháng đang chọn và tải lại dữ liệu.

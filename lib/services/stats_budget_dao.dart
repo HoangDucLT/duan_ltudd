@@ -78,14 +78,16 @@ class StatsBudgetDao {
   Future<Database> get _db => DatabaseHelper.instance.database;
 
   // =========================================================================
-  // 1. THỐNG KÊ CHI TIÊU THEO DANH MỤC (PIECHART)
+  // 1. THỐNG KÊ THEO DANH MỤC (PIECHART: CHI TIÊU / THU NHẬP)
   // =========================================================================
 
-  /// Truy vấn tổng chi tiêu theo từng danh mục trong một tháng (`YYYY-MM`).
-  /// Sắp xếp giảm dần theo số tiền chi để biểu đồ tròn và chú thích dễ đọc.
-  Future<List<CategoryExpenseStat>> getExpenseByCategoryInMonth({
+  /// Truy vấn tổng tiền theo từng danh mục trong một tháng (`YYYY-MM`).
+  /// [type] nhận `'expense'` (chi tiêu) hoặc `'income'` (thu nhập).
+  /// Sắp xếp giảm dần theo số tiền để biểu đồ tròn và chú thích dễ đọc.
+  Future<List<CategoryExpenseStat>> getCategoryStatsInMonth({
     required int userId,
     required String monthYear,
+    String type = 'expense',
   }) async {
     final Database db = await _db;
 
@@ -100,13 +102,13 @@ class StatsBudgetDao {
       FROM $_txTable t
       INNER JOIN $_catTable c ON t.category_id = c.id
       WHERE t.user_id = ?
-        AND t.type = 'expense'
+        AND t.type = ?
         AND substr(t.date, 1, 7) = ?
       GROUP BY c.id, c.name, c.icon_code, c.color_value
       HAVING total_amount > 0
       ORDER BY total_amount DESC
       ''',
-      [userId, monthYear],
+      [userId, type, monthYear],
     );
 
     return rows.map((Map<String, dynamic> row) {

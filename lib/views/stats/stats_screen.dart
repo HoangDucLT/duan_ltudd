@@ -239,11 +239,20 @@ class _StatsScreenState extends State<StatsScreen> {
                 ),
               )
             else ...[
-              // 3. Biểu đồ tròn (PieChart) chi tiêu theo danh mục
+              // 3. Tóm tắt Thu / Chi / Chênh lệch của tháng đang chọn
+              _MonthlySummaryCard(
+                totalIncome: controller.totalIncomeInMonth,
+                totalExpense: controller.totalExpenseInMonth,
+                balance: controller.balanceInMonth,
+                currencyFormat: _currencyFormat,
+              ),
+              const SizedBox(height: 16),
+
+              // 4. Biểu đồ tròn (PieChart) theo danh mục (Chi tiêu / Thu nhập)
               _buildExpensePieSection(context, controller),
               const SizedBox(height: 16),
 
-              // 4. Biểu đồ cột (BarChart) Thu vs Chi 6 tháng gần nhất
+              // 5. Biểu đồ cột (BarChart) Thu vs Chi 6 tháng gần nhất
               _buildSixMonthsBarSection(context, controller),
             ],
           ],
@@ -252,7 +261,7 @@ class _StatsScreenState extends State<StatsScreen> {
     );
   }
 
-  /// Khối Biểu đồ tròn hiển thị tỷ lệ chi tiêu theo danh mục + chú thích.
+  /// Khối Biểu đồ tròn hiển thị tỷ lệ chi tiêu / thu nhập theo danh mục + chú thích.
   Widget _buildExpensePieSection(
     BuildContext context,
     StatsBudgetController controller,
@@ -260,7 +269,8 @@ class _StatsScreenState extends State<StatsScreen> {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colorScheme = theme.colorScheme;
     final List<CategoryExpenseStat> items = controller.categoryExpenses;
-    final double total = controller.totalExpenseInMonth;
+    final double total = controller.totalPieAmountInMonth;
+    final bool isExpense = controller.pieType == 'expense';
 
     return Card(
       child: Padding(
@@ -272,7 +282,7 @@ class _StatsScreenState extends State<StatsScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Chi tiêu theo danh mục',
+                  isExpense ? 'Chi tiêu theo danh mục' : 'Thu nhập theo danh mục',
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
@@ -281,11 +291,34 @@ class _StatsScreenState extends State<StatsScreen> {
                   Text(
                     _currencyFormat.format(total),
                     style: theme.textTheme.titleSmall?.copyWith(
-                      color: colorScheme.error,
+                      color: isExpense ? colorScheme.error : Colors.teal,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
               ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment<String>(
+                    value: 'expense',
+                    label: Text('Chi tiêu'),
+                    icon: Icon(Icons.arrow_upward_rounded, size: 16),
+                  ),
+                  ButtonSegment<String>(
+                    value: 'income',
+                    label: Text('Thu nhập'),
+                    icon: Icon(Icons.arrow_downward_rounded, size: 16),
+                  ),
+                ],
+                selected: {controller.pieType},
+                onSelectionChanged: (Set<String> selection) {
+                  setState(() => _touchedPieIndex = -1);
+                  controller.setPieType(selection.first);
+                },
+              ),
             ),
             const SizedBox(height: 16),
             if (items.isEmpty)
@@ -293,7 +326,9 @@ class _StatsScreenState extends State<StatsScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 32),
                 child: Center(
                   child: Text(
-                    'Chưa có khoản chi nào trong tháng ${controller.selectedMonthYear}.',
+                    isExpense
+                        ? 'Chưa có khoản chi nào trong tháng ${controller.selectedMonthYear}.'
+                        : 'Chưa có khoản thu nào trong tháng ${controller.selectedMonthYear}.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -732,6 +767,117 @@ class _BudgetShortcutCard extends StatelessWidget {
         ),
         trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
       ),
+    );
+  }
+}
+
+/// Thẻ tóm tắt Tổng Thu, Tổng Chi và Chênh lệch của tháng đang chọn.
+class _MonthlySummaryCard extends StatelessWidget {
+  final double totalIncome;
+  final double totalExpense;
+  final double balance;
+  final NumberFormat currencyFormat;
+
+  const _MonthlySummaryCard({
+    required this.totalIncome,
+    required this.totalExpense,
+    required this.balance,
+    required this.currencyFormat,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colorScheme = theme.colorScheme;
+    final bool isDark = theme.brightness == Brightness.dark;
+
+    final Color incomeColor =
+        isDark ? Colors.tealAccent.shade400 : Colors.teal.shade700;
+    final Color expenseColor =
+        isDark ? Colors.redAccent.shade200 : colorScheme.error;
+    final Color balanceColor = balance >= 0 ? colorScheme.primary : expenseColor;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: _SummaryColumn(
+                label: 'Thu nhập',
+                amountText: currencyFormat.format(totalIncome),
+                color: incomeColor,
+              ),
+            ),
+            Container(
+              width: 1,
+              height: 36,
+              color: colorScheme.outlineVariant,
+            ),
+            Expanded(
+              child: _SummaryColumn(
+                label: 'Chi tiêu',
+                amountText: currencyFormat.format(totalExpense),
+                color: expenseColor,
+              ),
+            ),
+            Container(
+              width: 1,
+              height: 36,
+              color: colorScheme.outlineVariant,
+            ),
+            Expanded(
+              child: _SummaryColumn(
+                label: 'Chênh lệch',
+                amountText: currencyFormat.format(balance),
+                color: balanceColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryColumn extends StatelessWidget {
+  final String label;
+  final String amountText;
+  final Color color;
+
+  const _SummaryColumn({
+    required this.label,
+    required this.amountText,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 4),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              amountText,
+              style: textTheme.titleSmall?.copyWith(
+                color: color,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

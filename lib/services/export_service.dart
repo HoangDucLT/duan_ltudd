@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -50,16 +51,33 @@ class ExportService {
 
     // Thêm UTF-8 BOM (EF BB BF) để Microsoft Excel nhận diện đúng tiếng Việt
     final List<int> utf8Bom = [0xEF, 0xBB, 0xBF];
-    final List<int> csvBytes = [
+    final Uint8List csvBytes = Uint8List.fromList([
       ...utf8Bom,
       ...utf8.encode(buffer.toString()),
-    ];
+    ]);
 
-    // Lưu vào thư mục tạm của thiết bị
-    final Directory tempDir = await getTemporaryDirectory();
     final String safeMonth = monthYear.replaceAll('-', '_');
-    final String filePath =
-        p.join(tempDir.path, 'bao_cao_chi_tieu_$safeMonth.csv');
+    final String fileName = 'bao_cao_chi_tieu_$safeMonth.csv';
+
+    if (kIsWeb) {
+      // Trên trình duyệt Web không dùng được path_provider / dart:io File
+      await Share.shareXFiles(
+        [
+          XFile.fromData(
+            csvBytes,
+            mimeType: 'text/csv',
+            name: fileName,
+          ),
+        ],
+        subject: 'Báo cáo chi tiêu tháng $monthYear',
+        text: 'Đính kèm file báo cáo giao dịch tháng $monthYear (định dạng CSV).',
+      );
+      return rows.length;
+    }
+
+    // Lưu vào thư mục tạm của thiết bị (Android / iOS / Desktop)
+    final Directory tempDir = await getTemporaryDirectory();
+    final String filePath = p.join(tempDir.path, fileName);
     final File csvFile = File(filePath);
     await csvFile.writeAsBytes(csvBytes, flush: true);
 
