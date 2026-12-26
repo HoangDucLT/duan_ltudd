@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'settings/settings_screen.dart';
+import 'home/home_screen.dart';
+import 'transactions/transaction_list_screen.dart';
 
 /// Màn hình chính sau khi đăng nhập, chứa `BottomNavigationBar` 4 tab:
 /// 1. Trang chủ (Thành viên 2)
@@ -20,18 +22,8 @@ class _MainScreenState extends State<MainScreen> {
   // Giữ danh sách các màn hình con cố định để dùng với IndexedStack
   // (giúp giữ nguyên trạng thái cuộn/lọc khi người dùng chuyển qua lại các tab).
   late final List<Widget> _pages = const [
-    _PlaceholderTab(
-      title: 'Trang chủ',
-      owner: 'Thành viên 2',
-      description: 'Hiển thị tổng số dư, thu/chi trong tháng và giao dịch gần đây.',
-      icon: Icons.home_rounded,
-    ),
-    _PlaceholderTab(
-      title: 'Giao dịch',
-      owner: 'Thành viên 2',
-      description: 'Quản lý danh sách giao dịch, thêm/sửa/xóa và lọc theo danh mục.',
-      icon: Icons.receipt_long_rounded,
-    ),
+     HomeScreen(),
+    TransactionListScreen(),
     _PlaceholderTab(
       title: 'Thống kê',
       owner: 'Thành viên 3',
