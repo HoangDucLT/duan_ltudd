@@ -1,0 +1,54 @@
+name: quan_ly_chi_tieu
+description: "Ứng dụng Quản lý chi tiêu cá nhân (Flutter + Dart) - Kiến trúc MVC + Provider + SQLite."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  # Tương thích tốt với Flutter 3.24+ / Dart 3.5+ (đã kiểm tra với Flutter 3.47.4 / Dart 3.13.3)
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Icon phong cách iOS (tùy chọn mặc định của Flutter)
+  cupertino_icons: ^1.0.8
+
+  # --- Cơ sở dữ liệu & Lưu trữ cục bộ ---
+  # SQLite cho Flutter (lưu trữ users, categories, transactions, budgets)
+  sqflite: ^2.4.1
+  # Hỗ trợ chạy SQLite trên trình duyệt Web (Chrome/Edge) qua IndexedDB + WebAssembly
+  sqflite_common_ffi_web: ^1.3.2
+  # Nối đường dẫn file database tương thích Android / iOS
+  path: ^1.9.0
+  # Lưu cài đặt nhẹ dạng key-value (Dark Mode, trạng thái đăng nhập)
+  shared_preferences: ^2.3.5
+
+  # --- Quản lý trạng thái (State Management) ---
+  # Áp dụng Provider (ChangeNotifier) theo kiến trúc MVC
+  provider: ^6.1.2
+
+  # --- Bảo mật ---
+  # Mã hóa mật khẩu bằng thuật toán SHA-256
+  crypto: ^3.0.6
+
+  # --- Định dạng ngày giờ & tiền tệ ---
+  # Định dạng tiền VNĐ và ngày tháng tiếng Việt (Thành viên 2 & 3 dùng nhiều)
+  intl: ^0.20.2
+
+  # --- Biểu đồ thống kê (Thành viên 3) ---
+  fl_chart: ^0.70.2
+
+  # --- Xuất file CSV / sao lưu & Chia sẻ (Thành viên 3) ---
+  # Lấy thư mục tạm / thư mục tài liệu của thiết bị để lưu file xuất ra
+  path_provider: ^2.1.5
+  # Chia sẻ file báo cáo qua Zalo, Gmail, Drive...
+  share_plus: ^10.1.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
