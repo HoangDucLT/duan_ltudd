@@ -28,33 +28,39 @@ void main() {
 class ExpenseTrackerApp extends StatelessWidget {
   const ExpenseTrackerApp({super.key});
 
-  // Màu chủ đạo xanh ngọc (Teal) tạo cảm giác tin cậy cho ứng dụng tài chính
-  static const Color _seedColor = Color(0xFF00897B);
+  // Bảng màu Personal Finance Tracker (UI/UX Pro Max):
+  // Trust Blue (#1E40AF) + Profit Green (#059669) + Slate Dark (#0F172A / #192134)
+  static const Color _seedColor = Color(0xFF1E40AF);
+  static const Color _accentGreen = Color(0xFF059669);
 
   /// Cấu hình giao diện Sáng (Light Mode) chuẩn Material 3.
   ThemeData _buildLightTheme() {
     final ColorScheme colorScheme = ColorScheme.fromSeed(
       seedColor: _seedColor,
+      secondary: const Color(0xFF3B82F6),
+      tertiary: _accentGreen,
+      error: const Color(0xFFDC2626),
       brightness: Brightness.light,
     );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: colorScheme.surfaceContainerLowest,
+      // Tránh nền trắng tinh (#FFFFFF), dùng nền xám xanh dịu mắt
+      scaffoldBackgroundColor: const Color(0xFFF8FAFC),
       appBarTheme: AppBarTheme(
         centerTitle: true,
-        backgroundColor: colorScheme.surfaceContainerLowest,
+        backgroundColor: const Color(0xFFF8FAFC),
         foregroundColor: colorScheme.onSurface,
         elevation: 0,
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: colorScheme.surface,
+        color: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+          side: const BorderSide(
+            color: Color(0xFFE2E8F0),
           ),
         ),
       ),
@@ -88,27 +94,31 @@ class ExpenseTrackerApp extends StatelessWidget {
   /// Cấu hình giao diện Tối (Dark Mode) chuẩn Material 3.
   ThemeData _buildDarkTheme() {
     final ColorScheme colorScheme = ColorScheme.fromSeed(
-      seedColor: _seedColor,
+      seedColor: const Color(0xFF3B82F6),
+      secondary: const Color(0xFF60A5FA),
+      tertiary: const Color(0xFF34D399),
+      error: const Color(0xFFF87171),
+      surface: const Color(0xFF192134),
       brightness: Brightness.dark,
     );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: colorScheme.surface,
+      scaffoldBackgroundColor: const Color(0xFF0F172A),
       appBarTheme: AppBarTheme(
         centerTitle: true,
-        backgroundColor: colorScheme.surface,
+        backgroundColor: const Color(0xFF0F172A),
         foregroundColor: colorScheme.onSurface,
         elevation: 0,
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: colorScheme.surfaceContainerLow,
+        color: const Color(0xFF192134),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(
-            color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+            color: Colors.white.withValues(alpha: 0.08),
           ),
         ),
       ),

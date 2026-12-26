@@ -256,18 +256,17 @@ class _BudgetScreenState extends State<BudgetScreen> {
     final ColorScheme colorScheme = theme.colorScheme;
     final bool isDark = theme.brightness == Brightness.dark;
 
-    // Chọn màu theo 3 mức cảnh báo: An toàn (<80%), Cảnh báo (80-100%), Vượt mức (>100%)
+    // Chọn màu theo 3 mức cảnh báo dựa trên ColorScheme (Light & Dark Mode)
     final Color statusColor;
     final String statusLabel;
 
     switch (item.alertLevel) {
       case BudgetAlertLevel.safe:
-        statusColor =
-            isDark ? Colors.greenAccent.shade400 : Colors.green.shade600;
+        statusColor = colorScheme.tertiary;
         statusLabel = 'An toàn';
       case BudgetAlertLevel.warning:
         statusColor =
-            isDark ? Colors.orangeAccent.shade200 : Colors.orange.shade700;
+            isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
         statusLabel = 'Cảnh báo';
       case BudgetAlertLevel.exceeded:
         statusColor = colorScheme.error;

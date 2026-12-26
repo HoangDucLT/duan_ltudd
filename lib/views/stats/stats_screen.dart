@@ -291,7 +291,9 @@ class _StatsScreenState extends State<StatsScreen> {
                   Text(
                     _currencyFormat.format(total),
                     style: theme.textTheme.titleSmall?.copyWith(
-                      color: isExpense ? colorScheme.error : Colors.teal,
+                      color: isExpense
+                          ? colorScheme.error
+                          : colorScheme.tertiary,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -379,6 +381,12 @@ class _StatsScreenState extends State<StatsScreen> {
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
                             color: Colors.white,
+                            shadows: [
+                              Shadow(
+                                color: Colors.black38,
+                                blurRadius: 3,
+                              ),
+                            ],
                           ),
                         );
                       },
@@ -453,12 +461,9 @@ class _StatsScreenState extends State<StatsScreen> {
     final ColorScheme colorScheme = theme.colorScheme;
     final List<MonthlyIncomeExpenseStat> stats = controller.sixMonthsStats;
 
-    // Màu cột tương thích tốt cả Light và Dark Mode
-    final bool isDark = theme.brightness == Brightness.dark;
-    final Color incomeColor =
-        isDark ? Colors.tealAccent.shade400 : Colors.teal.shade600;
-    final Color expenseColor =
-        isDark ? Colors.redAccent.shade200 : colorScheme.error;
+    // Màu cột lấy từ ColorScheme (Light: #059669/#DC2626, Dark: #34D399/#F87171)
+    final Color incomeColor = colorScheme.tertiary;
+    final Color expenseColor = colorScheme.error;
 
     // Tìm giá trị lớn nhất để đặt trần trục Y hợp lý
     double maxVal = 0;
@@ -789,12 +794,9 @@ class _MonthlySummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colorScheme = theme.colorScheme;
-    final bool isDark = theme.brightness == Brightness.dark;
 
-    final Color incomeColor =
-        isDark ? Colors.tealAccent.shade400 : Colors.teal.shade700;
-    final Color expenseColor =
-        isDark ? Colors.redAccent.shade200 : colorScheme.error;
+    final Color incomeColor = colorScheme.tertiary;
+    final Color expenseColor = colorScheme.error;
     final Color balanceColor = balance >= 0 ? colorScheme.primary : expenseColor;
 
     return Card(
