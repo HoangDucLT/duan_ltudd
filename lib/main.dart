@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import 'controllers/auth_controller.dart';
+import 'controllers/stats_budget_controller.dart';
 import 'controllers/theme_controller.dart';
 import 'controllers/transaction_controller.dart';
 import 'views/auth/login_screen.dart';
@@ -153,6 +154,11 @@ class ExpenseTrackerApp extends StatelessWidget {
         ChangeNotifierProxyProvider<AuthController, TransactionController>(
           create: (_) => TransactionController(),
           // Tự tải lại dữ liệu khi đăng nhập / đăng xuất
+          update: (_, auth, controller) =>
+              controller!..updateUser(auth.currentUser?.id),
+        ),
+        ChangeNotifierProxyProvider<AuthController, StatsBudgetController>(
+          create: (_) => StatsBudgetController(),
           update: (_, auth, controller) =>
               controller!..updateUser(auth.currentUser?.id),
         ),

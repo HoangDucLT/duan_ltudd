@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'settings/settings_screen.dart';
 import 'home/home_screen.dart';
+import 'settings/settings_screen.dart';
+import 'stats/stats_screen.dart';
 import 'transactions/transaction_list_screen.dart';
 
 /// Màn hình chính sau khi đăng nhập, chứa `BottomNavigationBar` 4 tab:
@@ -22,14 +23,9 @@ class _MainScreenState extends State<MainScreen> {
   // Giữ danh sách các màn hình con cố định để dùng với IndexedStack
   // (giúp giữ nguyên trạng thái cuộn/lọc khi người dùng chuyển qua lại các tab).
   late final List<Widget> _pages = const [
-     HomeScreen(),
+    HomeScreen(),
     TransactionListScreen(),
-    _PlaceholderTab(
-      title: 'Thống kê',
-      owner: 'Thành viên 3',
-      description: 'Biểu đồ tròn/cột (fl_chart), hạn mức ngân sách và xuất CSV.',
-      icon: Icons.pie_chart_rounded,
-    ),
+    StatsScreen(),
     SettingsScreen(),
   ];
 
@@ -74,80 +70,6 @@ class _MainScreenState extends State<MainScreen> {
             label: 'Cài đặt',
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Widget tạm (placeholder) cho các tab của Thành viên 2 và Thành viên 3.
-class _PlaceholderTab extends StatelessWidget {
-  final String title;
-  final String owner;
-  final String description;
-  final IconData icon;
-
-  const _PlaceholderTab({
-    required this.title,
-    required this.owner,
-    required this.description,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final TextTheme textTheme = Theme.of(context).textTheme;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: colorScheme.secondaryContainer,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      icon,
-                      size: 40,
-                      color: colorScheme.onSecondaryContainer,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Tab $title',
-                    style: textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Chip(
-                    avatar: const Icon(Icons.person_outline, size: 18),
-                    label: Text('Phụ trách: $owner'),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    description,
-                    textAlign: TextAlign.center,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
