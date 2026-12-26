@@ -10,7 +10,18 @@ import '../services/database_helper.dart';
 class AuthController extends ChangeNotifier {
   static const String _sessionUserIdKey = 'logged_in_user_id';
 
+  AuthController({
+    Future<UserModel?> Function(int)? getProfile,
+    Future<int> Function(int, String)? saveDisplayName,
+    Future<bool> Function(int, String, String)? savePassword,
+  }) : _getProfile = getProfile ?? DatabaseHelper.instance.getUserById,
+       _savePassword = savePassword ?? DatabaseHelper.instance.changePassword,
+       _saveDisplayName = saveDisplayName ?? DatabaseHelper.instance.updateDisplayName;
+
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
+  final Future<UserModel?> Function(int) _getProfile;
+  final Future<int> Function(int, String) _saveDisplayName;
+  final Future<bool> Function(int, String, String) _savePassword;
 
   UserModel? _currentUser;
   bool _isLoading = false;
@@ -49,7 +60,7 @@ class AuthController extends ChangeNotifier {
       final int? savedUserId = prefs.getInt(_sessionUserIdKey);
 
       if (savedUserId != null) {
-        final UserModel? user = await _dbHelper.getUserById(savedUserId);
+        final UserModel? user = await _getProfile(savedUserId);
         if (user != null) {
           _currentUser = user;
         } else {
@@ -125,6 +136,60 @@ class AuthController extends ChangeNotifier {
     } catch (e, stackTrace) {
       _errorMessage = 'Đăng nhập thất bại: $e';
       debugPrint('Lỗi đăng nhập: $e\n$stackTrace');
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  Future<bool> updateDisplayName(String name) async {
+    final user = _currentUser;
+    final trimmed = name.trim();
+    if (user?.id == null || trimmed.isEmpty || _isLoading) return false;
+    _errorMessage = null;
+    _setLoading(true);
+    try {
+      final count = await _saveDisplayName(user!.id!, trimmed);
+      if (count == 0 || _currentUser?.id != user.id) {
+        _errorMessage = 'Không cập nhật được hồ sơ.';
+        return false;
+      }
+      _currentUser = user.copyWith(fullName: trimmed);
+      return true;
+    } catch (_) {
+      _errorMessage = 'Không cập nhật được hồ sơ.';
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Đổi mật khẩu sau khi xác thực mật khẩu hiện tại (xem [errorMessage]).
+  Future<bool> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final int? userId = _currentUser?.id;
+    if (userId == null || _isLoading) return false;
+    _errorMessage = null;
+    if (newPassword.length < 6) {
+      _errorMessage = 'Mật khẩu mới phải có ít nhất 6 ký tự.';
+      return false;
+    }
+    if (newPassword == currentPassword) {
+      _errorMessage = 'Mật khẩu mới phải khác mật khẩu hiện tại.';
+      return false;
+    }
+    _setLoading(true);
+    try {
+      if (!await _savePassword(userId, currentPassword, newPassword)) {
+        _errorMessage = 'Mật khẩu hiện tại không đúng.';
+        return false;
+      }
+      return true;
+    } catch (e) {
+      debugPrint('Lỗi đổi mật khẩu: $e');
+      _errorMessage = 'Không đổi được mật khẩu.';
       return false;
     } finally {
       _setLoading(false);

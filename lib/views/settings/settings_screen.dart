@@ -60,6 +60,35 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _editName(BuildContext context, UserModel user) async {
+    final controller = context.read<AuthController>();
+    final messenger = ScaffoldMessenger.of(context);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _EditNameDialog(initialName: user.fullName),
+    );
+    if (name == null || !context.mounted) return;
+    final success = await controller.updateDisplayName(name);
+    if (!context.mounted) return;
+    messenger.showSnackBar(SnackBar(content: Text(
+      success ? 'Đã cập nhật hồ sơ' : controller.errorMessage ?? 'Không cập nhật được hồ sơ',
+    )));
+  }
+
+  Future<void> _changePassword(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final changed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _ChangePasswordDialog(),
+    );
+    if (changed == true) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Đã đổi mật khẩu')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
@@ -126,11 +155,30 @@ class SettingsScreen extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (user != null)
+                    IconButton(
+                      tooltip: 'Sửa tên hiển thị',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => _editName(context, user),
+                    ),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 16),
+
+          // --- Tài khoản ---
+          if (user != null) ...[
+            Card(
+              child: ListTile(
+                leading: Icon(Icons.password_rounded, color: colorScheme.primary),
+                title: const Text('Đổi mật khẩu'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => _changePassword(context),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
 
           // --- Nhóm tùy chọn giao diện ---
           Padding(
@@ -213,4 +261,142 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ChangePasswordDialog extends StatefulWidget {
+  const _ChangePasswordDialog();
+
+  @override
+  State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _current = TextEditingController();
+  final _new = TextEditingController();
+  final _confirm = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _new.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving || !_formKey.currentState!.validate()) return;
+    final auth = context.read<AuthController>();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final success = await auth.changePassword(
+      currentPassword: _current.text,
+      newPassword: _new.text,
+    );
+    if (!mounted) return;
+    if (success) return Navigator.pop(context, true);
+    setState(() {
+      _saving = false;
+      _error = auth.errorMessage ?? 'Không đổi được mật khẩu.';
+    });
+  }
+
+  Widget _field(
+    TextEditingController controller,
+    String label,
+    String? Function(String) validate,
+  ) =>
+      TextFormField(
+        controller: controller,
+        obscureText: true,
+        decoration: InputDecoration(labelText: label),
+        validator: (value) => validate(value ?? ''),
+      );
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+        canPop: !_saving,
+        child: AlertDialog(
+          title: const Text('Đổi mật khẩu'),
+          content: SingleChildScrollView(
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _field(_current, 'Mật khẩu hiện tại',
+                      (v) => v.isEmpty ? 'Vui lòng nhập mật khẩu' : null),
+                  const SizedBox(height: 12),
+                  _field(_new, 'Mật khẩu mới',
+                      (v) => v.length < 6 ? 'Ít nhất 6 ký tự' : null),
+                  const SizedBox(height: 12),
+                  _field(_confirm, 'Xác nhận mật khẩu mới',
+                      (v) => v != _new.text ? 'Mật khẩu không khớp' : null),
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: _saving ? null : () => Navigator.pop(context, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: _saving ? null : _save,
+              child: Text(_saving ? 'Đang lưu...' : 'Lưu'),
+            ),
+          ],
+        ),
+      );
+}
+
+class _EditNameDialog extends StatefulWidget {
+  const _EditNameDialog({required this.initialName});
+  final String initialName;
+
+  @override
+  State<_EditNameDialog> createState() => _EditNameDialogState();
+}
+
+class _EditNameDialogState extends State<_EditNameDialog> {
+  late final _name = TextEditingController(text: widget.initialName);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Sửa tên hiển thị'),
+        content: TextField(
+          controller: _name,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Tên hiển thị'),
+          onChanged: (_) => setState(() {}),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Hủy')),
+          FilledButton(
+            onPressed: _name.text.trim().isEmpty
+                ? null
+                : () => Navigator.pop(context, _name.text.trim()),
+            child: const Text('Lưu'),
+          ),
+        ],
+      );
 }

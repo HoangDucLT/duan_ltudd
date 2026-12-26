@@ -41,7 +41,7 @@ class CategoryManageScreen extends StatelessWidget {
       floatingActionButton: FloatingActionButton(
         heroTag: 'categoryFab',
         onPressed: () => showDialog(
-            context: context, builder: (_) => const _AddCategoryDialog()),
+            context: context, builder: (_) => const _CategoryDialog()),
         child: const Icon(Icons.add),
       ),
       body: ListView(
@@ -53,9 +53,23 @@ class CategoryManageScreen extends StatelessWidget {
                   color: Color(cat.colorValue)),
               title: Text(cat.name),
               subtitle: Text(cat.isIncome ? 'Thu' : 'Chi'),
-              trailing: IconButton(
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _delete(context, cat),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Sửa',
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => showDialog(
+                      context: context,
+                      builder: (_) => _CategoryDialog(category: cat),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Xóa',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _delete(context, cat),
+                  ),
+                ],
               ),
             ),
         ],
@@ -64,15 +78,31 @@ class CategoryManageScreen extends StatelessWidget {
   }
 }
 
-class _AddCategoryDialog extends StatefulWidget {
-  const _AddCategoryDialog();
+class _CategoryDialog extends StatefulWidget {
+  const _CategoryDialog({this.category});
+
+  final CategoryModel? category;
 
   @override
-  State<_AddCategoryDialog> createState() => _AddCategoryDialogState();
+  State<_CategoryDialog> createState() => _CategoryDialogState();
 }
 
-class _AddCategoryDialogState extends State<_AddCategoryDialog> {
-  final _name = TextEditingController();
+class _CategoryDialogState extends State<_CategoryDialog> {
+  late final TextEditingController _name;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final category = widget.category;
+    _name = TextEditingController(text: category?.name ?? '');
+    if (category != null) {
+      _type = category.type;
+      _icon = iconFromCode(category.iconCode);
+      _color = Color(category.colorValue);
+    }
+  }
+
   String _type = 'expense';
   IconData _icon = categoryIcons.first;
   Color _color = Colors.primaries.first;
@@ -83,10 +113,34 @@ class _AddCategoryDialogState extends State<_AddCategoryDialog> {
     super.dispose();
   }
 
+  Future<void> _save() async {
+    final controller = context.read<TransactionController>();
+    final category = CategoryModel(
+      id: widget.category?.id,
+      name: _name.text.trim(),
+      type: _type,
+      iconCode: _icon.codePoint,
+      colorValue: _color.toARGB32(),
+    );
+    setState(() => _saving = true);
+    final success = widget.category == null
+        ? await controller.addCategory(category)
+        : await controller.updateCategory(category);
+    if (!mounted) return;
+    if (success) {
+      Navigator.pop(context);
+    } else {
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(controller.errorMessage ?? 'Không lưu được')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Thêm danh mục'),
+      title: Text(widget.category == null ? 'Thêm danh mục' : 'Sửa danh mục'),
       content: SizedBox(
         width: 320,
         child: SingleChildScrollView(
@@ -105,7 +159,9 @@ class _AddCategoryDialogState extends State<_AddCategoryDialog> {
                   ButtonSegment(value: 'income', label: Text('Thu')),
                 ],
                 selected: {_type},
-                onSelectionChanged: (s) => setState(() => _type = s.first),
+                onSelectionChanged: widget.category == null
+                    ? (s) => setState(() => _type = s.first)
+                    : null,
               ),
               Wrap(
                 children: [
@@ -146,20 +202,10 @@ class _AddCategoryDialogState extends State<_AddCategoryDialog> {
             onPressed: () => Navigator.pop(context),
             child: const Text('Hủy')),
         FilledButton(
-          onPressed: _name.text.trim().isEmpty
+          onPressed: _name.text.trim().isEmpty || _saving
               ? null
-              : () {
-                  context.read<TransactionController>().addCategory(
-                        CategoryModel(
-                          name: _name.text.trim(),
-                          type: _type,
-                          iconCode: _icon.codePoint,
-                          colorValue: _color.toARGB32(),
-                        ),
-                      );
-                  Navigator.pop(context);
-                },
-          child: const Text('Thêm'),
+              : _save,
+          child: Text(widget.category == null ? 'Thêm' : 'Lưu'),
         ),
       ],
     );

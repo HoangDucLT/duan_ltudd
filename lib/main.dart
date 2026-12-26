@@ -167,10 +167,12 @@ class ExpenseTrackerApp extends StatelessWidget {
           update: (_, auth, controller) =>
               controller!..updateUser(auth.currentUser?.id),
         ),
-        ChangeNotifierProxyProvider<AuthController, StatsBudgetController>(
+        ChangeNotifierProxyProvider2<AuthController, TransactionController,
+            StatsBudgetController>(
           create: (_) => StatsBudgetController(),
-          update: (_, auth, controller) =>
-              controller!..updateUser(auth.currentUser?.id),
+          update: (_, auth, transactions, controller) => controller!
+            ..updateUser(auth.currentUser?.id)
+            ..syncData(transactions.revision),
         ),
       ],
       child: Consumer<ThemeController>(

@@ -9,7 +9,7 @@ class UserModel {
   /// Địa chỉ email (duy nhất, dùng để đăng nhập).
   final String email;
 
-  /// Mật khẩu đã được mã hóa SHA-256 (KHÔNG lưu mật khẩu gốc).
+  /// Mật khẩu đã băm bằng PBKDF2 + salt (KHÔNG lưu mật khẩu gốc).
   final String passwordHash;
 
   /// Thời điểm tạo tài khoản theo chuẩn ISO-8601 (ví dụ: 2026-12-26T09:45:00.000).

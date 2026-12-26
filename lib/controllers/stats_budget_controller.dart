@@ -59,6 +59,7 @@ class StatsBudgetController extends ChangeNotifier {
   final ExportService _exportService = ExportService();
 
   int? _userId;
+  int _dataRevision = 0;
   DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
   String _pieType = 'expense'; // 'expense' hoặc 'income'
 
@@ -129,6 +130,14 @@ class StatsBudgetController extends ChangeNotifier {
     } else {
       notifyListeners();
     }
+  }
+
+  /// Tải lại khi giao dịch / danh mục thay đổi (`TransactionController.revision`).
+  /// Hoãn bằng microtask vì được gọi từ ProxyProvider trong lúc build.
+  void syncData(int revision) {
+    if (revision == _dataRevision) return;
+    _dataRevision = revision;
+    if (_userId != null) Future.microtask(loadAllData);
   }
 
   /// Tải lại toàn bộ dữ liệu thống kê và ngân sách cho [_selectedMonth].

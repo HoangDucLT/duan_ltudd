@@ -6,7 +6,9 @@ import '../services/transaction_dao.dart';
 
 /// Quản lý trạng thái giao dịch và danh mục cho giao diện.
 class TransactionController extends ChangeNotifier {
-  final TransactionDao _dao = TransactionDao();
+  TransactionController({TransactionDao? dao}) : _dao = dao ?? TransactionDao();
+
+  final TransactionDao _dao;
 
   int? _userId;
   List<TransactionModel> _transactions = []; // Tất cả giao dịch
@@ -16,6 +18,10 @@ class TransactionController extends ChangeNotifier {
   double _totalExpense = 0;
   bool _isLoading = false;
   String? _errorMessage;
+  int _revision = 0;
+
+  /// Tăng sau mỗi lần ghi DB thành công, để thống kê & ngân sách biết mà tải lại.
+  int get revision => _revision;
 
   // Bộ lọc hiện tại
   String _keyword = '';
@@ -110,6 +116,7 @@ class TransactionController extends ChangeNotifier {
     var success = true;
     try {
       await action();
+      _revision++;
     } catch (e) {
       debugPrint('Lỗi cơ sở dữ liệu: $e');
       _errorMessage = 'Thao tác thất bại, vui lòng thử lại.';

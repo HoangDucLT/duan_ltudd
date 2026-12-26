@@ -1,6 +1,3 @@
-import 'dart:convert';
-
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart';
@@ -10,6 +7,7 @@ import '../models/budget_model.dart';
 import '../models/category_model.dart';
 import '../models/transaction_model.dart';
 import '../models/user_model.dart';
+import 'password_hasher.dart';
 
 /// Dịch vụ quản lý cơ sở dữ liệu SQLite cục bộ theo mẫu thiết kế Singleton.
 ///
@@ -235,7 +233,7 @@ class DatabaseHelper {
       final UserModel demoUser = UserModel(
         fullName: 'Nguyễn Văn An',
         email: demoEmail,
-        passwordHash: hashPassword(demoPassword),
+        passwordHash: await PasswordHasher.hashAsync(demoPassword),
         createdAt: DateTime.now().toIso8601String(),
       );
       demoUserId = await db.insert(tableUsers, demoUser.toMap());
@@ -425,15 +423,8 @@ class DatabaseHelper {
   }
 
   // ===========================================================================
-  // TIỆN ÍCH MÃ HÓA MẬT KHẨU & CHUẨN HÓA EMAIL
+  // TIỆN ÍCH CHUẨN HÓA EMAIL (băm mật khẩu: xem password_hasher.dart)
   // ===========================================================================
-
-  /// Mã hóa mật khẩu bằng thuật toán SHA-256 trước khi lưu hoặc so sánh.
-  static String hashPassword(String rawPassword) {
-    final List<int> bytes = utf8.encode(rawPassword);
-    final Digest digest = sha256.convert(bytes);
-    return digest.toString();
-  }
 
   /// Chuẩn hóa email (xóa khoảng trắng hai đầu, chuyển chữ thường).
   static String normalizeEmail(String email) {
@@ -476,11 +467,11 @@ class DatabaseHelper {
       throw StateError('Email này đã được đăng ký. Vui lòng dùng email khác.');
     }
 
-    // Bước 2: Mã hóa mật khẩu SHA-256 và tạo UserModel
+    // Bước 2: Băm mật khẩu (PBKDF2 + salt) và tạo UserModel
     final UserModel newUser = UserModel(
       fullName: fullName.trim(),
       email: normalizedEmail,
-      passwordHash: hashPassword(password),
+      passwordHash: await PasswordHasher.hashAsync(password),
       createdAt: DateTime.now().toIso8601String(),
     );
 
@@ -503,17 +494,29 @@ class DatabaseHelper {
   }) async {
     final Database db = await database;
     final String normalizedEmail = normalizeEmail(email);
-    final String passwordHash = hashPassword(password);
-
     final List<Map<String, dynamic>> result = await db.query(
       tableUsers,
-      where: 'email = ? AND password_hash = ?',
-      whereArgs: [normalizedEmail, passwordHash],
+      where: 'email = ?',
+      whereArgs: [normalizedEmail],
       limit: 1,
     );
 
     if (result.isEmpty) return null;
-    return UserModel.fromMap(result.first);
+    final UserModel user = UserModel.fromMap(result.first);
+    if (!await PasswordHasher.verifyAsync(password, user.passwordHash)) {
+      return null;
+    }
+    if (!PasswordHasher.isLegacy(user.passwordHash)) return user;
+
+    // Nâng cấp hash SHA-256 cũ ngay khi biết mật khẩu đúng
+    final String upgraded = await PasswordHasher.hashAsync(password);
+    await db.update(
+      tableUsers,
+      {'password_hash': upgraded},
+      where: 'id = ?',
+      whereArgs: [user.id],
+    );
+    return user.copyWith(passwordHash: upgraded);
   }
 
   /// Lấy thông tin người dùng theo [id] (dùng cho tự động đăng nhập / auto-login).
@@ -528,6 +531,36 @@ class DatabaseHelper {
 
     if (result.isEmpty) return null;
     return UserModel.fromMap(result.first);
+  }
+
+  /// Đổi mật khẩu. Trả về `false` nếu mật khẩu hiện tại không đúng.
+  Future<bool> changePassword(
+    int userId,
+    String currentPassword,
+    String newPassword,
+  ) async {
+    final UserModel? user = await getUserById(userId);
+    if (user == null ||
+        !await PasswordHasher.verifyAsync(
+          currentPassword,
+          user.passwordHash,
+        )) {
+      return false;
+    }
+    final Database db = await database;
+    final int count = await db.update(
+      tableUsers,
+      {'password_hash': await PasswordHasher.hashAsync(newPassword)},
+      where: 'id = ?',
+      whereArgs: [userId],
+    );
+    return count == 1;
+  }
+
+  Future<int> updateDisplayName(int userId, String name) async {
+    final db = await database;
+    return db.update(tableUsers, {'full_name': name},
+        where: 'id = ?', whereArgs: [userId]);
   }
 
   /// Cập nhật thông tin người dùng (yêu cầu `user.id != null`).
