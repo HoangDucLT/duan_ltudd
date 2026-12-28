@@ -62,7 +62,8 @@ class TransactionTile extends StatelessWidget {
       trailing: Text(
         '${item.isIncome ? '+' : '-'}${formatMoney(item.amount)}',
         style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            color: item.isIncome ? scheme.primary : scheme.error),
+            fontWeight: FontWeight.w700,
+            color: item.isIncome ? scheme.tertiary : scheme.error),
       ),
     );
   }

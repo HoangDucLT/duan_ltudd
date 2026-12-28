@@ -166,6 +166,7 @@ class _StatsScreenState extends State<StatsScreen> {
     final ColorScheme colorScheme = theme.colorScheme;
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: const Text('Thống kê'),
         actions: [
@@ -193,7 +194,7 @@ class _StatsScreenState extends State<StatsScreen> {
       body: RefreshIndicator(
         onRefresh: controller.loadAllData,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 108),
           children: [
             // 1. Bộ chọn tháng/năm
             _MonthSelectorCard(

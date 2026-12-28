@@ -5,6 +5,7 @@ import '../../controllers/auth_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../utils/auth_identifier.dart';
 import 'email_verification_dialog.dart';
+import '../widgets/app_background.dart';
 
 /// Màn hình Đăng ký tài khoản mới (Material 3, có validate đầy đủ).
 class RegisterScreen extends StatefulWidget {
@@ -114,10 +115,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final SettingsController s = context.watch<SettingsController>();
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: Text(s.tr('Tạo tài khoản', 'Create account')),
       ),
-      body: SafeArea(
+      body: AppBackground(
+        child: SafeArea(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
@@ -376,6 +379,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
             ),
           ),
+        ),
         ),
       ),
     );

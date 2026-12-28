@@ -10,6 +10,7 @@ import '../../services/email_service.dart';
 import 'email_verification_dialog.dart';
 import 'google_sign_in_button.dart';
 import 'register_screen.dart';
+import '../widgets/app_background.dart';
 
 /// Màn hình Đăng nhập (Material 3, hỗ trợ Light/Dark Mode).
 class LoginScreen extends StatefulWidget {
@@ -230,30 +231,41 @@ class _LoginScreenState extends State<LoginScreen> {
     final SettingsController s = context.watch<SettingsController>();
 
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // --- Logo & Tiêu đề ---
-                  Container(
-                    width: 80,
-                    height: 80,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer,
-                      shape: BoxShape.circle,
+      body: AppBackground(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // --- Logo & Tiêu đề ---
+                    Center(
+                      child: Container(
+                        width: 84,
+                        height: 84,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          gradient: AppGradients.hero(context),
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color:
+                                  colorScheme.primary.withValues(alpha: 0.30),
+                              blurRadius: 22,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.account_balance_wallet_rounded,
+                          size: 40,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
-                    child: Icon(
-                      Icons.account_balance_wallet_rounded,
-                      size: 40,
-                      color: colorScheme.onPrimaryContainer,
-                    ),
-                  ),
                   const SizedBox(height: 20),
                   Text(
                     s.tr('Chào mừng trở lại!', 'Welcome back!'),
@@ -539,6 +551,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
           ),
+        ),
         ),
       ),
     );

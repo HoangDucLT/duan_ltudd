@@ -5,6 +5,7 @@ import '../../controllers/stats_budget_controller.dart';
 import '../../controllers/transaction_controller.dart';
 import '../stats/budget_screen.dart';
 import '../transactions/transaction_widgets.dart';
+import '../widgets/app_background.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, this.onViewAllTransactions});
@@ -20,6 +21,7 @@ class HomeScreen extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(title: const Text('Trang chủ')),
       floatingActionButton: FloatingActionButton(
         heroTag: 'homeFab',
@@ -29,54 +31,109 @@ class HomeScreen extends StatelessWidget {
       body: c.isLoading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
               children: [
-                // Thẻ tổng quan số dư, thu, chi
-                Card(
-                  color: colorScheme.primaryContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                // Thẻ tổng quan số dư, thu, chi với dải màu Emerald Lagoon
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: AppGradients.hero(context),
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: colorScheme.primary.withValues(alpha: 0.28),
+                        blurRadius: 24,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: Stack(
                       children: [
-                        Text(
-                          'Tổng số dư',
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: colorScheme.onPrimaryContainer
-                                .withValues(alpha: 0.8),
+                        // Ánh sáng trang trí tinh tế trên góc phải thẻ
+                        Positioned(
+                          right: -36,
+                          top: -42,
+                          child: Container(
+                            width: 148,
+                            height: 148,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withValues(alpha: 0.12),
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          formatMoney(c.balance),
-                          style: theme.textTheme.headlineMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.onPrimaryContainer,
+                        Positioned(
+                          left: -24,
+                          bottom: -48,
+                          child: Container(
+                            width: 120,
+                            height: 120,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withValues(alpha: 0.08),
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _HomeStatPill(
-                                icon: Icons.arrow_downward_rounded,
-                                label: 'Tổng thu',
-                                value: formatMoney(c.totalIncome),
-                                iconColor: colorScheme.tertiary,
-                                textColor: colorScheme.onPrimaryContainer,
+                        Padding(
+                          padding: const EdgeInsets.all(22),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.account_balance_wallet_outlined,
+                                    size: 16,
+                                    color: Colors.white.withValues(alpha: 0.85),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Tổng số dư',
+                                    style:
+                                        theme.textTheme.labelLarge?.copyWith(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.88),
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _HomeStatPill(
-                                icon: Icons.arrow_upward_rounded,
-                                label: 'Tổng chi',
-                                value: formatMoney(c.totalExpense),
-                                iconColor: colorScheme.error,
-                                textColor: colorScheme.onPrimaryContainer,
+                              const SizedBox(height: 8),
+                              Text(
+                                formatMoney(c.balance),
+                                style: theme.textTheme.headlineMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                  letterSpacing: -0.5,
+                                ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 18),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _HomeStatPill(
+                                      icon: Icons.arrow_downward_rounded,
+                                      label: 'Tổng thu',
+                                      value: formatMoney(c.totalIncome),
+                                      iconColor: const Color(0xFF6EE7B7),
+                                      textColor: Colors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: _HomeStatPill(
+                                      icon: Icons.arrow_upward_rounded,
+                                      label: 'Tổng chi',
+                                      value: formatMoney(c.totalExpense),
+                                      iconColor: const Color(0xFFFDA4AF),
+                                      textColor: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -170,7 +227,26 @@ class HomeScreen extends StatelessWidget {
                     ),
                   )
                 else
-                  ...c.recentTransactions.map(TransactionTile.new),
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        for (int i = 0;
+                            i < c.recentTransactions.length;
+                            i++) ...[
+                          TransactionTile(c.recentTransactions[i]),
+                          if (i < c.recentTransactions.length - 1)
+                            Divider(
+                              height: 1,
+                              indent: 72,
+                              endIndent: 16,
+                              color: colorScheme.outlineVariant
+                                  .withValues(alpha: 0.45),
+                            ),
+                        ],
+                      ],
+                    ),
+                  ),
               ],
             ),
     );
@@ -198,8 +274,11 @@ class _HomeStatPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(12),
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.22),
+        ),
       ),
       child: Row(
         children: [

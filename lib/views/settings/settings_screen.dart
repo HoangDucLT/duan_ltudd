@@ -6,6 +6,7 @@ import '../../controllers/auth_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../controllers/theme_controller.dart';
 import '../../models/user_model.dart';
+import '../widgets/app_background.dart';
 import 'profile_screen.dart';
 
 /// Màn hình Cài đặt: thông tin người dùng, bật/tắt Dark Mode và Đăng xuất.
@@ -154,11 +155,12 @@ class SettingsScreen extends StatelessWidget {
     final SettingsController settings = context.watch<SettingsController>();
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: Text(settings.tr('Cài đặt', 'Settings')),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
         children: [
           // --- Thẻ thông tin người dùng (bấm để mở Hồ sơ) ---
           Card(
@@ -175,13 +177,25 @@ class SettingsScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(20),
                 child: Row(
                   children: [
-                    CircleAvatar(
-                      radius: 32,
-                      backgroundColor: colorScheme.primaryContainer,
+                    Container(
+                      width: 64,
+                      height: 64,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        gradient: AppGradients.hero(context),
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: colorScheme.primary.withValues(alpha: 0.25),
+                            blurRadius: 14,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
                       child: Text(
                         user != null ? _getInitials(user.fullName) : '?',
                         style: textTheme.titleLarge?.copyWith(
-                          color: colorScheme.onPrimaryContainer,
+                          color: Colors.white,
                           fontWeight: FontWeight.bold,
                         ),
                       ),

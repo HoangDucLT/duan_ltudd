@@ -29,63 +29,127 @@ void main() {
 class ExpenseTrackerApp extends StatelessWidget {
   const ExpenseTrackerApp({super.key});
 
-  // Bảng màu Personal Finance Tracker (UI/UX Pro Max):
-  // Trust Blue (#1E40AF) + Profit Green (#059669) + Slate Dark (#0F172A / #192134)
-  static const Color _seedColor = Color(0xFF1E40AF);
+  // Bảng màu Emerald Lagoon × Deep Ocean (UI/UX Pro Max):
+  // Deep Teal (#0F766E) + Ocean Blue (#0369A1) + Profit Emerald (#059669)
+  static const Color _seedColor = Color(0xFF0F766E);
   static const Color _accentGreen = Color(0xFF059669);
 
   /// Cấu hình giao diện Sáng (Light Mode) chuẩn Material 3.
   ThemeData _buildLightTheme() {
     final ColorScheme colorScheme = ColorScheme.fromSeed(
       seedColor: _seedColor,
-      secondary: const Color(0xFF3B82F6),
+      primary: const Color(0xFF0F766E),
+      onPrimary: Colors.white,
+      secondary: const Color(0xFF0369A1),
+      onSecondary: Colors.white,
       tertiary: _accentGreen,
+      onTertiary: Colors.white,
       error: const Color(0xFFDC2626),
+      surface: const Color(0xFFF3FAF8),
       brightness: Brightness.light,
     );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      // Tránh nền trắng tinh (#FFFFFF), dùng nền xám xanh dịu mắt
-      scaffoldBackgroundColor: const Color(0xFFF8FAFC),
+      // Nền xanh ngọc dịu mắt, hài hòa với AppBackground
+      scaffoldBackgroundColor: const Color(0xFFECFBF7),
       appBarTheme: AppBarTheme(
         centerTitle: true,
-        backgroundColor: const Color(0xFFF8FAFC),
-        foregroundColor: colorScheme.onSurface,
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: const Color(0xFF0F2A2E),
         elevation: 0,
+        titleTextStyle: const TextStyle(
+          color: Color(0xFF0F2A2E),
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
+        ),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: Colors.white,
+        color: Colors.white.withValues(alpha: 0.88),
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
           side: const BorderSide(
-            color: Color(0xFFE2E8F0),
+            color: Color(0xFFD2E8E3),
           ),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: Colors.white.withValues(alpha: 0.86),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        height: 68,
+        indicatorColor: const Color(0xFFCCFBF1),
+        iconTheme: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+          if (states.contains(WidgetState.selected)) {
+            return const IconThemeData(color: Color(0xFF0F766E), size: 24);
+          }
+          return IconThemeData(color: colorScheme.onSurfaceVariant, size: 23);
+        }),
+        labelTextStyle:
+            WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+          if (states.contains(WidgetState.selected)) {
+            return const TextStyle(
+              color: Color(0xFF0F766E),
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            );
+          }
+          return TextStyle(
+            color: colorScheme.onSurfaceVariant,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          );
+        }),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: const Color(0xFF0F766E),
+        foregroundColor: Colors.white,
+        elevation: 3,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: Colors.white.withValues(alpha: 0.78),
+        selectedColor: const Color(0xFFCCFBF1),
+        side: const BorderSide(color: Color(0xFFD2E8E3)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: colorScheme.surfaceContainerLow,
+        fillColor: Colors.white.withValues(alpha: 0.82),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: colorScheme.outlineVariant),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Color(0xFFCCE2DD)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: colorScheme.primary, width: 1.8),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: colorScheme.error),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: colorScheme.error, width: 1.8),
         ),
       ),
@@ -95,55 +159,118 @@ class ExpenseTrackerApp extends StatelessWidget {
   /// Cấu hình giao diện Tối (Dark Mode) chuẩn Material 3.
   ThemeData _buildDarkTheme() {
     final ColorScheme colorScheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF3B82F6),
-      secondary: const Color(0xFF60A5FA),
+      seedColor: const Color(0xFF14B8A6),
+      primary: const Color(0xFF2DD4BF),
+      onPrimary: const Color(0xFF042F2E),
+      secondary: const Color(0xFF38BDF8),
+      onSecondary: const Color(0xFF082F49),
       tertiary: const Color(0xFF34D399),
-      error: const Color(0xFFF87171),
-      surface: const Color(0xFF192134),
+      onTertiary: const Color(0xFF022C22),
+      error: const Color(0xFFFB7185),
+      surface: const Color(0xFF112233),
       brightness: Brightness.dark,
     );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: const Color(0xFF0F172A),
-      appBarTheme: AppBarTheme(
+      scaffoldBackgroundColor: const Color(0xFF071A1D),
+      appBarTheme: const AppBarTheme(
         centerTitle: true,
-        backgroundColor: const Color(0xFF0F172A),
-        foregroundColor: colorScheme.onSurface,
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: Color(0xFFECFDF5),
         elevation: 0,
+        titleTextStyle: TextStyle(
+          color: Color(0xFFECFDF5),
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
+        ),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: const Color(0xFF192134),
+        color: const Color(0xFF112233).withValues(alpha: 0.84),
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
           side: BorderSide(
-            color: Colors.white.withValues(alpha: 0.08),
+            color: Colors.white.withValues(alpha: 0.09),
           ),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: const Color(0xFF0B1C28).withValues(alpha: 0.9),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        height: 68,
+        indicatorColor: const Color(0xFF14B8A6).withValues(alpha: 0.24),
+        iconTheme: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+          if (states.contains(WidgetState.selected)) {
+            return const IconThemeData(color: Color(0xFF2DD4BF), size: 24);
+          }
+          return IconThemeData(color: colorScheme.onSurfaceVariant, size: 23);
+        }),
+        labelTextStyle:
+            WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+          if (states.contains(WidgetState.selected)) {
+            return const TextStyle(
+              color: Color(0xFF2DD4BF),
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            );
+          }
+          return TextStyle(
+            color: colorScheme.onSurfaceVariant,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          );
+        }),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: const Color(0xFF2DD4BF),
+        foregroundColor: const Color(0xFF042F2E),
+        elevation: 3,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: const Color(0xFF132638).withValues(alpha: 0.8),
+        selectedColor: const Color(0xFF14B8A6).withValues(alpha: 0.26),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        fillColor: const Color(0xFF0E1F2E).withValues(alpha: 0.85),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: colorScheme.outlineVariant),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: colorScheme.primary, width: 1.8),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: colorScheme.error),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: colorScheme.error, width: 1.8),
         ),
       ),

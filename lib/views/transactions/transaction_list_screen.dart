@@ -111,6 +111,7 @@ class TransactionListScreen extends StatelessWidget {
     }
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: const Text('Giao dịch'),
         actions: [
@@ -194,7 +195,7 @@ class TransactionListScreen extends StatelessWidget {
             child: rows.isEmpty
                 ? const Center(child: Text('Không có giao dịch'))
                 : ListView(
-                    padding: const EdgeInsets.only(bottom: 88),
+                    padding: const EdgeInsets.only(bottom: 108),
                     children: rows),
           ),
         ],
