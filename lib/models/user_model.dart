@@ -10,6 +10,9 @@ class UserModel {
   final String phone;
   final String job;
 
+  /// Tên đăng nhập (duy nhất nếu không rỗng, có thể dùng thay cho email khi đăng nhập).
+  final String username;
+
   /// Địa chỉ email (duy nhất, dùng để đăng nhập).
   final String email;
 
@@ -25,6 +28,7 @@ class UserModel {
   const UserModel({
     this.id,
     required this.fullName,
+    this.username = '',
     this.birthDate = '',
     this.phone = '',
     this.job = '',
@@ -39,6 +43,7 @@ class UserModel {
     return {
       'id': id,
       'full_name': fullName,
+      'username': username.isEmpty ? null : username,
       'birth_date': birthDate,
       'phone': phone,
       'job': job,
@@ -54,6 +59,7 @@ class UserModel {
     return UserModel(
       id: map['id'] as int?,
       fullName: map['full_name'] as String,
+      username: map['username'] as String? ?? '',
       birthDate: map['birth_date'] as String? ?? '',
       phone: map['phone'] as String? ?? '',
       job: map['job'] as String? ?? '',
@@ -68,6 +74,7 @@ class UserModel {
   UserModel copyWith({
     int? id,
     String? fullName,
+    String? username,
     String? birthDate,
     String? phone,
     String? job,
@@ -79,6 +86,7 @@ class UserModel {
     return UserModel(
       id: id ?? this.id,
       fullName: fullName ?? this.fullName,
+      username: username ?? this.username,
       birthDate: birthDate ?? this.birthDate,
       phone: phone ?? this.phone,
       job: job ?? this.job,
@@ -91,6 +99,6 @@ class UserModel {
 
   @override
   String toString() {
-    return 'UserModel(id: $id, fullName: $fullName, email: $email, createdAt: $createdAt)';
+    return 'UserModel(id: $id, fullName: $fullName, username: $username, email: $email, createdAt: $createdAt)';
   }
 }

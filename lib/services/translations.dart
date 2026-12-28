@@ -62,6 +62,51 @@ const Map<String, List<String>> kTranslations = {
   'Occupation': ['职业', '職業', '직업'],
   'User ID': ['用户编号', 'ユーザーID', '사용자 ID'],
   'Email (login)': ['邮箱（用于登录）', 'メール（ログイン用）', '이메일(로그인용)'],
+  'Username': ['用户名', 'ユーザー名', '사용자 이름'],
+  'Email or username': ['邮箱或用户名', 'メールまたはユーザー名', '이메일 또는 사용자 이름'],
+  'e.g. an_nguyen': ['例如 an_nguyen', '例: an_nguyen', '예: an_nguyen'],
+  '3–20 characters: letters, numbers, . or _. No spaces.': [
+    '3–20 个字符：字母、数字、. 或 _。不能有空格。',
+    '3〜20文字：英字、数字、. または _。スペース不可。',
+    '3–20자: 영문, 숫자, . 또는 _. 공백 없음.',
+  ],
+  'Enter a username.': ['请输入用户名。', 'ユーザー名を入力してください。', '사용자 이름을 입력하세요.'],
+  'Use 3 to 20 characters.': [
+    '请使用 3 到 20 个字符。',
+    '3〜20文字にしてください。',
+    '3자에서 20자로 입력하세요.',
+  ],
+  'Use only letters, numbers, dots, or underscores.': [
+    '只能使用字母、数字、点或下划线。',
+    '英字、数字、ピリオド、アンダースコアのみ使えます。',
+    '영문, 숫자, 점 또는 밑줄만 사용할 수 있습니다.',
+  ],
+  "Don't start or end with a dot or underscore.": [
+    '不能以点或下划线开头或结尾。',
+    '先頭や末尾にピリオドやアンダースコアは使えません。',
+    '점이나 밑줄로 시작하거나 끝날 수 없습니다.',
+  ],
+  "Usernames can't include @.": [
+    '用户名不能包含 @。',
+    'ユーザー名に @ は使えません。',
+    '사용자 이름에 @를 넣을 수 없습니다.',
+  ],
+  'email or username': ['邮箱或用户名', 'メールまたはユーザー名', '이메일 또는 사용자 이름'],
+  'Please enter your email or username': [
+    '请输入邮箱或用户名',
+    'メールまたはユーザー名を入力してください',
+    '이메일 또는 사용자 이름을 입력하세요',
+  ],
+  'Enter your email or username. If an account exists, instructions will be sent to the registered email.': [
+    '输入邮箱或用户名。如果账户存在，重置说明会发到已登记的邮箱。',
+    'メールまたはユーザー名を入力してください。アカウントがある場合、登録メールに案内を送ります。',
+    '이메일 또는 사용자 이름을 입력하세요. 계정이 있으면 등록된 이메일로 안내를 보냅니다.',
+  ],
+  'If an account exists, instructions were sent to the registered email. Enter the 6-digit code to reset your password.': [
+    '如果账户存在，说明已发到已登记的邮箱。输入 6 位数字以重置密码。',
+    'アカウントがある場合、登録メールに案内を送りました。6桁のコードを入力してパスワードを再設定してください。',
+    '계정이 있으면 등록된 이메일로 안내를 보냈습니다. 6자리 코드를 입력해 비밀번호를 재설정하세요.',
+  ],
   'Not set': ['未填写', '未設定', '미설정'],
   'Save changes': ['保存更改', '変更を保存', '변경 사항 저장'],
   'Profile updated': ['资料已更新', 'プロフィールを更新しました', '프로필이 업데이트되었습니다'],
@@ -99,7 +144,21 @@ const Map<String, List<String>> kTranslations = {
 /// Bản đồ dịch các thông báo lỗi tiếng Việt từ [AuthController] sang tiếng Anh.
 const Map<String, String> kErrorMessages = {
   'Email hoặc mật khẩu không chính xác.': 'Incorrect email or password.',
+  'Email, tên đăng nhập hoặc mật khẩu không chính xác.':
+      'Incorrect email, username, or password.',
+  'Email/tên đăng nhập hoặc mật khẩu chưa đúng.':
+      'Email/username or password is incorrect.',
+  'Nhập tên đăng nhập.': 'Enter a username.',
+  'Tên đăng nhập cần từ 3 đến 20 ký tự.': 'Use 3 to 20 characters.',
+  'Chỉ dùng chữ không dấu, số, dấu chấm hoặc gạch dưới.':
+      'Use only letters, numbers, dots, or underscores.',
+  'Không bắt đầu hoặc kết thúc bằng dấu chấm hoặc gạch dưới.':
+      "Don't start or end with a dot or underscore.",
+  'Tên đăng nhập không được chứa @.': "Usernames can't include @.",
   'Email này đã được đăng ký.': 'This email is already registered.',
+  'Tên đăng nhập này đã được sử dụng. Vui lòng chọn tên khác.':
+      'This username is already taken. Please choose another.',
+  'Tên đăng nhập không được chứa ký tự @.': 'Username cannot contain @.',
   'Mật khẩu hiện tại không đúng.': 'Current password is incorrect.',
   'Mật khẩu mới phải có ít nhất 6 ký tự.':
       'New password must be at least 6 characters.',

@@ -7,17 +7,21 @@ import 'package:flutter/foundation.dart';
 /// Băm mật khẩu bằng PBKDF2-HMAC-SHA256 với salt ngẫu nhiên cho từng tài khoản.
 ///
 /// Chuỗi lưu trong DB: `pbkdf2_sha256$<số vòng>$<salt base64>$<hash base64>`.
-/// Hash SHA-256 cũ (không salt) vẫn đăng nhập được và được nâng cấp sau đó.
+/// Hash SHA-256 cũ (không salt) hoặc hash PBKDF2 số vòng cao cũ vẫn đăng nhập được
+/// và sẽ tự động nâng cấp về số vòng hiện tại để đăng nhập nhanh hơn.
 class PasswordHasher {
   static const String _prefix = 'pbkdf2_sha256';
 
-  // Thấp hơn mức OWASP (600.000) vì PBKDF2 viết bằng Dart chạy chậm trên máy yếu.
-  // Số vòng được lưu kèm hash nên có thể tăng sau.
-  static const int iterations = 100000;
+  // Cân bằng tốc độ và bảo mật cho PBKDF2 thuần Dart chạy cục bộ trên thiết bị:
+  // Trên Flutter Web, compute() vẫn chạy trên luồng JS chính nên dùng ít vòng hơn.
+  // Số vòng được lưu kèm hash nên luôn tương thích ngược với hash cũ (vd: 100.000 vòng).
+  static const int iterations = kIsWeb ? 5000 : 10000;
 
   static String hash(String password) {
     final Random random = Random.secure();
-    final List<int> salt = List<int>.generate(16, (_) => random.nextInt(256));
+    final Uint8List salt = Uint8List.fromList(
+      List<int>.generate(16, (_) => random.nextInt(256)),
+    );
     final List<int> key = derive(password, salt, iterations);
     return '$_prefix\$$iterations\$${base64Encode(salt)}\$${base64Encode(key)}';
   }
@@ -43,6 +47,15 @@ class PasswordHasher {
 
   static bool isLegacy(String stored) => !stored.startsWith('$_prefix\$');
 
+  /// Cần băm lại nếu là SHA-256 cũ hoặc hash PBKDF2 có số vòng cao hơn mức hiện tại.
+  static bool needsRehash(String stored) {
+    if (isLegacy(stored)) return true;
+    final List<String> parts = stored.split(r'$');
+    if (parts.length != 4) return false;
+    final int? rounds = int.tryParse(parts[1]);
+    return rounds != null && rounds > iterations;
+  }
+
   /// Chạy trên isolate riêng để không đơ giao diện (Web vẫn chạy trên luồng chính).
   static Future<String> hashAsync(String password) => compute(hash, password);
 
@@ -55,8 +68,12 @@ class PasswordHasher {
   @visibleForTesting
   static List<int> derive(String password, List<int> salt, int rounds) {
     final Hmac hmac = Hmac(sha256, utf8.encode(password));
-    List<int> u = hmac.convert([...salt, 0, 0, 0, 1]).bytes;
-    final List<int> result = List<int>.of(u);
+    final Uint8List block = Uint8List(salt.length + 4);
+    block.setRange(0, salt.length, salt);
+    block[salt.length + 3] = 1;
+
+    List<int> u = hmac.convert(block).bytes;
+    final Uint8List result = Uint8List.fromList(u);
     for (int i = 1; i < rounds; i++) {
       u = hmac.convert(u).bytes;
       for (int j = 0; j < result.length; j++) {

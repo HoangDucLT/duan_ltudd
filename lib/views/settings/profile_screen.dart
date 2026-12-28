@@ -334,6 +334,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             settings.tr('Nghề nghiệp', 'Occupation'),
                             user.job.isEmpty ? notSet : user.job,
                           ),
+                          if (user.username.isNotEmpty)
+                            _infoTile(
+                              Icons.alternate_email_rounded,
+                              settings.tr('Tên đăng nhập', 'Username'),
+                              user.username,
+                            ),
                           _infoTile(Icons.email_outlined, 'Email', user.email),
                           _infoTile(
                             Icons.tag_rounded,

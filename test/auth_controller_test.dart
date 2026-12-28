@@ -82,6 +82,7 @@ void main() {
         emailService: EmailService(serviceId: '', templateId: '', publicKey: ''),
         registerUser: ({
           required fullName,
+          String username = '',
           required email,
           required password,
           bool emailVerified = false,
@@ -90,6 +91,7 @@ void main() {
           return UserModel(
             id: 10,
             fullName: fullName,
+            username: username,
             email: email,
             emailVerified: emailVerified,
             passwordHash: 'h',
@@ -195,8 +197,11 @@ void main() {
         markEmailVerified: (_) async => true,
       );
 
-      expect(await controller.requestPasswordReset('missing@example.com'), isNull);
-      expect(controller.errorMessage, isNotEmpty);
+      final EmailSendResult? missing =
+          await controller.requestPasswordReset('missing@example.com');
+      expect(missing?.success, isTrue);
+      expect(missing?.code, isNull);
+      expect(controller.errorMessage, isNull);
 
       final sent = await controller.requestPasswordReset('an@example.com');
       expect(sent?.success, isTrue);
@@ -221,6 +226,116 @@ void main() {
         isTrue,
       );
       expect(resetTo, 'newpassword');
+      controller.dispose();
+    });
+
+    test('password reset by username uses the account email for every step', () async {
+      final List<String> emails = [];
+      final controller = AuthController(
+        getUserByIdentifier: (id) async => id == 'an'
+            ? const UserModel(
+                id: 1,
+                fullName: 'An',
+                username: 'an',
+                email: 'an@example.com',
+                passwordHash: 'h',
+                createdAt: '2026-12-27',
+              )
+            : null,
+        verifyEmailToken: ({required email, required code, required purpose}) async {
+          emails.add(email);
+          return true;
+        },
+        resetPassword: (email, newPassword) async {
+          emails.add(email);
+          return true;
+        },
+        markEmailVerified: (email) async {
+          emails.add(email);
+          return true;
+        },
+      );
+
+      expect(
+        await controller.confirmPasswordReset(
+            email: 'an', code: '654321', newPassword: 'newpassword'),
+        isTrue,
+      );
+      expect(emails, List.filled(3, 'an@example.com'));
+      controller.dispose();
+    });
+
+    test('supports registering with username and logging in with username or email', () async {
+      UserModel? stored;
+      final controller = AuthController(
+        emailService: EmailService(serviceId: '', templateId: '', publicKey: ''),
+        registerUser: ({
+          required fullName,
+          String username = '',
+          required email,
+          required password,
+          bool emailVerified = false,
+        }) async {
+          stored = UserModel(
+            id: 20,
+            fullName: fullName,
+            username: username.trim().toLowerCase(),
+            email: email.trim().toLowerCase(),
+            emailVerified: true,
+            passwordHash: 'h',
+            createdAt: '2026-12-27',
+          );
+          return stored!;
+        },
+        loginUser: ({required email, required password}) async {
+          final id = email.trim().toLowerCase();
+          if (stored != null &&
+              (stored!.email == id || stored!.username == id) &&
+              password == 'password1') {
+            return stored;
+          }
+          return null;
+        },
+        createEmailToken: ({required email, required purpose}) async => '111222',
+      );
+
+      expect(
+        await controller.register(
+          fullName: 'Đức',
+          username: ' DucNguyen ',
+          email: 'duc@example.com',
+          password: 'password1',
+        ),
+        isTrue,
+      );
+      expect(stored?.username, 'ducnguyen');
+
+      // Đăng nhập bằng username (không phân biệt hoa/thường)
+      expect(
+        await controller.login(email: 'DUCNGUYEN', password: 'password1'),
+        isTrue,
+      );
+      expect(controller.currentUser?.email, 'duc@example.com');
+
+      await controller.logout();
+
+      // Đăng nhập lại bằng email
+      expect(
+        await controller.login(email: 'duc@example.com', password: 'password1'),
+        isTrue,
+      );
+      expect(controller.currentUser?.username, 'ducnguyen');
+
+      // Sai mật khẩu trả thông báo lỗi mới
+      await controller.logout();
+      expect(
+        await controller.login(email: 'ducnguyen', password: 'wrong'),
+        isFalse,
+      );
+      expect(
+        controller.errorMessage,
+        'Email/tên đăng nhập hoặc mật khẩu chưa đúng.',
+      );
       controller.dispose();
     });
   });

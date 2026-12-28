@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../controllers/settings_controller.dart';
+import '../../utils/auth_identifier.dart';
 import 'email_verification_dialog.dart';
 
 /// Màn hình Đăng ký tài khoản mới (Material 3, có validate đầy đủ).
@@ -16,6 +17,7 @@ class RegisterScreen extends StatefulWidget {
 class _RegisterScreenState extends State<RegisterScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _fullNameController = TextEditingController();
+  final TextEditingController _usernameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController =
@@ -28,10 +30,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   static final RegExp _emailRegex = RegExp(
     r'^[\w\.-]+@([\w-]+\.)+[\w-]{2,}$',
   );
-
   @override
   void dispose() {
     _fullNameController.dispose();
+    _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
@@ -47,6 +49,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final AuthController authController = context.read<AuthController>();
     final bool success = await authController.register(
       fullName: _fullNameController.text,
+      username: _usernameController.text,
       email: _emailController.text,
       password: _passwordController.text,
     );
@@ -171,6 +174,31 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   return s.tr('Họ và tên quá ngắn', 'Name is too short');
                                 }
                                 return null;
+                              },
+                            ),
+                            const SizedBox(height: 16),
+
+                            // Tên đăng nhập
+                            TextFormField(
+                              controller: _usernameController,
+                              textInputAction: TextInputAction.next,
+                              autocorrect: false,
+                              enableSuggestions: false,
+                              decoration: InputDecoration(
+                                labelText: s.tr('Tên đăng nhập', 'Username'),
+                                hintText: s.tr('vd. an_nguyen', 'e.g. an_nguyen'),
+                                helperText: s.tr(
+                                  '3–20 ký tự: chữ, số, dấu . hoặc _. Không dấu, không khoảng trắng.',
+                                  '3–20 characters: letters, numbers, . or _. No spaces.',
+                                ),
+                                helperMaxLines: 2,
+                                prefixIcon: const Icon(Icons.badge_outlined),
+                              ),
+                              validator: (String? value) {
+                                final UsernameIssue? issue =
+                                    AuthIdentifier.validateUsername(value ?? '');
+                                if (issue == null) return null;
+                                return s.tr(issue.vi, issue.en);
                               },
                             ),
                             const SizedBox(height: 16),

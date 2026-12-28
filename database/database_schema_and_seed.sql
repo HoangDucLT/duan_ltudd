@@ -11,8 +11,28 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   full_name TEXT NOT NULL,
+  username TEXT,
+  birth_date TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  job TEXT NOT NULL DEFAULT '',
   email TEXT NOT NULL UNIQUE,
+  email_verified INTEGER NOT NULL DEFAULT 1,
   password_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_unique
+  ON users (username)
+  WHERE username IS NOT NULL AND username != '';
+
+-- 1b. Bảng mã xác thực email & khôi phục mật khẩu
+CREATE TABLE IF NOT EXISTS email_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL,
+  code TEXT NOT NULL,
+  purpose TEXT NOT NULL CHECK(purpose IN ('verify_email', 'reset_password')),
+  expires_at TEXT NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
 
@@ -54,10 +74,10 @@ CREATE TABLE IF NOT EXISTS budgets (
 -- DỮ LIỆU MẪU
 -- ============================================================================
 
--- 1 tài khoản dùng thử: demo@gmail.com / mật khẩu gốc: 123456
+-- 1 tài khoản dùng thử: demo@gmail.com (username: demo) / mật khẩu gốc: 123456
 -- (password_hash là mã SHA-256 của chuỗi '123456')
-INSERT INTO users (id, full_name, email, password_hash, created_at) VALUES
-(1, 'Nguyễn Văn An', 'demo@gmail.com', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', '2026-12-01T08:00:00.000');
+INSERT INTO users (id, full_name, username, email, password_hash, created_at) VALUES
+(1, 'Nguyễn Văn An', 'demo', 'demo@gmail.com', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', '2026-12-01T08:00:00.000');
 
 -- 8 danh mục mặc định
 -- Ghi chú: icon_code thực tế trong app được Dart tự lấy bằng Icons.<tên>.codePoint

@@ -92,11 +92,26 @@ class TransactionController extends ChangeNotifier {
     final userId = _userId;
     if (userId == null) return;
 
-    final categories = await _dao.getCategories();
-    final all = await _dao.getTransactions(userId);
-    final income = await _dao.getTotalIncome(userId);
-    final expense = await _dao.getTotalExpense(userId);
+    // Chạy song song 2 truy vấn độc lập thay vì 5 truy vấn nối tiếp
+    final results = await Future.wait([
+      _dao.getCategories(),
+      _dao.getTransactions(userId),
+    ]);
     if (userId != _userId) return; // Đã đổi tài khoản trong lúc chờ
+
+    final categories = results[0] as List<CategoryModel>;
+    final all = results[1] as List<TransactionModel>;
+
+    // Tính tổng thu/chi trực tiếp trên RAM từ danh sách đã tải
+    double income = 0;
+    double expense = 0;
+    for (final t in all) {
+      if (t.type == 'income') {
+        income += t.amount;
+      } else if (t.type == 'expense') {
+        expense += t.amount;
+      }
+    }
 
     _categories = categories;
     _transactions = all;
@@ -105,8 +120,20 @@ class TransactionController extends ChangeNotifier {
     if (_categoryFilter != null && categoryById(_categoryFilter!) == null) {
       _categoryFilter = null;
     }
-    await _runFilter();
+    if (!_hasActiveFilter) {
+      _filterRequest++;
+      _filtered = all;
+    } else {
+      await _runFilter();
+    }
   }
+
+  bool get _hasActiveFilter =>
+      _keyword.trim().isNotEmpty ||
+      _typeFilter != null ||
+      _categoryFilter != null ||
+      _from != null ||
+      _to != null;
 
   // ===================== THÊM / SỬA / XÓA =====================
 

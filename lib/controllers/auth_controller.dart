@@ -20,6 +20,7 @@ typedef SaveProfile = Future<int> Function(int userId, {
 
 typedef RegisterUserFn = Future<UserModel> Function({
   required String fullName,
+  String username,
   required String email,
   required String password,
   bool emailVerified,
@@ -54,6 +55,7 @@ class AuthController extends ChangeNotifier {
     RegisterUserFn? registerUser,
     LoginUserFn? loginUser,
     Future<UserModel?> Function(String)? getUserByEmail,
+    Future<UserModel?> Function(String)? getUserByIdentifier,
     CreateEmailTokenFn? createEmailToken,
     VerifyEmailTokenFn? verifyEmailToken,
     Future<bool> Function(String)? markEmailVerified,
@@ -66,6 +68,9 @@ class AuthController extends ChangeNotifier {
        _registerUser = registerUser ?? DatabaseHelper.instance.registerUser,
        _loginUser = loginUser ?? DatabaseHelper.instance.loginUser,
        _getUserByEmail = getUserByEmail ?? DatabaseHelper.instance.getUserByEmail,
+       _getUserByIdentifier = getUserByIdentifier ??
+           getUserByEmail ??
+           DatabaseHelper.instance.getUserByIdentifier,
        _createEmailToken = createEmailToken ?? DatabaseHelper.instance.createEmailToken,
        _verifyEmailToken = verifyEmailToken ?? DatabaseHelper.instance.verifyAndConsumeEmailToken,
        _markEmailVerified = markEmailVerified ?? DatabaseHelper.instance.markEmailVerified,
@@ -80,6 +85,7 @@ class AuthController extends ChangeNotifier {
   final RegisterUserFn _registerUser;
   final LoginUserFn _loginUser;
   final Future<UserModel?> Function(String) _getUserByEmail;
+  final Future<UserModel?> Function(String) _getUserByIdentifier;
   final CreateEmailTokenFn _createEmailToken;
   final VerifyEmailTokenFn _verifyEmailToken;
   final Future<bool> Function(String) _markEmailVerified;
@@ -167,6 +173,7 @@ class AuthController extends ChangeNotifier {
   /// Trả về `true` nếu tạo tài khoản thành công (chưa tự đăng nhập cho tới khi xác nhận email).
   Future<bool> register({
     required String fullName,
+    String username = '',
     required String email,
     required String password,
   }) async {
@@ -177,6 +184,7 @@ class AuthController extends ChangeNotifier {
     try {
       final UserModel createdUser = await _registerUser(
         fullName: fullName,
+        username: username,
         email: email,
         password: password,
         emailVerified: false,
@@ -214,7 +222,7 @@ class AuthController extends ChangeNotifier {
     _setLoading(true);
     _errorMessage = null;
     try {
-      final UserModel? user = await _getUserByEmail(email);
+      final UserModel? user = await _getUserByIdentifier(email);
       if (user == null) {
         _errorMessage = 'Không tìm thấy tài khoản nào với email này.';
         return null;
@@ -297,7 +305,7 @@ class AuthController extends ChangeNotifier {
       );
 
       if (user == null) {
-        _errorMessage = 'Email hoặc mật khẩu không chính xác.';
+        _errorMessage = 'Email/tên đăng nhập hoặc mật khẩu chưa đúng.';
         return false;
       }
 
@@ -404,16 +412,18 @@ class AuthController extends ChangeNotifier {
     }
   }
 
-  /// Bước 1 Quên mật khẩu: kiểm tra email và gửi liên kết/mã khôi phục đến hòm thư.
+  /// Bước 1 Quên mật khẩu: gửi liên kết/mã tới email của tài khoản.
+  ///
+  /// Tài khoản không tồn tại vẫn trả về thành công giả, để không lộ
+  /// email hoặc tên đăng nhập nào đã được đăng ký.
   Future<EmailSendResult?> requestPasswordReset(String email) async {
     _errorMessage = null;
     _lastEmailSendResult = null;
     _setLoading(true);
     try {
-      final UserModel? user = await _getUserByEmail(email);
+      final UserModel? user = await _getUserByIdentifier(email);
       if (user == null) {
-        _errorMessage = 'Không tìm thấy tài khoản nào với email này.';
-        return null;
+        return const EmailSendResult(success: true);
       }
       final String code = await _createEmailToken(
         email: user.email,
@@ -455,21 +465,23 @@ class AuthController extends ChangeNotifier {
 
     _setLoading(true);
     try {
-      final bool valid = await _verifyEmailToken(
-        email: email,
-        code: code,
-        purpose: 'reset_password',
-      );
-      if (!valid) {
+      // [email] có thể là tên đăng nhập: mã được lưu theo email thật của tài khoản
+      final UserModel? user = await _getUserByIdentifier(email);
+      if (user == null ||
+          !await _verifyEmailToken(
+            email: user.email,
+            code: code,
+            purpose: 'reset_password',
+          )) {
         _errorMessage = 'Mã khôi phục không đúng hoặc đã hết hạn.';
         return false;
       }
-      final bool updated = await _resetPassword(email, newPassword);
+      final bool updated = await _resetPassword(user.email, newPassword);
       if (!updated) {
         _errorMessage = 'Không tìm thấy tài khoản nào với email này.';
         return false;
       }
-      await _markEmailVerified(email);
+      await _markEmailVerified(user.email);
       _lastEmailSendResult = null;
       return true;
     } catch (e, stackTrace) {

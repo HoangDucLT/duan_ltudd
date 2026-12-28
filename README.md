@@ -30,10 +30,11 @@ test/              # Unit test & widget test
 ```
 
 ## Tài khoản dùng thử (Demo)
+- **Tên đăng nhập:** `demo`
 - **Email:** `demo@gmail.com`
 - **Mật khẩu:** `123456`
 
-*(Tài khoản demo mặc định đã xác thực email nên đăng nhập thẳng được.)*
+*(Có thể đăng nhập bằng tên đăng nhập hoặc email. Tài khoản demo mặc định đã xác thực email nên đăng nhập thẳng được.)*
 
 ## Yêu cầu môi trường
 - Flutter SDK (tương thích Dart `>=3.5.0 <4.0.0`)
@@ -48,13 +49,34 @@ test/              # Unit test & widget test
 
 2. Chạy trên **Web (Chrome, cổng 5000)**:
    ```powershell
+   # Chế độ debug (có hot reload, nhưng chạy chậm hơn)
    flutter run -d chrome --web-port=5000
+
+   # Chạy nhanh hơn khi demo / kiểm tra thực tế
+   flutter run -d chrome --web-port=5000 --release
    ```
    *(Hoặc nhấn **F5** trong VS Code — đã cấu hình sẵn cổng 5000 trong `.vscode/launch.json`.)*
 
 3. Chạy trên **Mobile / Emulator**:
    ```powershell
+   # Debug
    flutter run
+
+   # Chạy nhanh hơn (mượt như bản phát hành)
+   flutter run --profile
+   # hoặc
+   flutter run --release
+   ```
+
+4. Kiểm tra thiết bị đang kết nối (nếu không tự nhận):
+   ```powershell
+   flutter devices
+   ```
+
+5. Build bản phát hành Web / Android:
+   ```powershell
+   flutter build web --release
+   flutter build apk --release
    ```
 
 ## Cấu hình EmailJS (xác nhận email & quên mật khẩu)
@@ -78,6 +100,8 @@ Các biến cần có trong EmailJS Template:
 ```powershell
 flutter analyze
 flutter test
+# Nếu máy ít RAM hoặc gặp lỗi heap khi chạy song song:
+flutter test --concurrency=1
 ```
 
 ## Giấy phép

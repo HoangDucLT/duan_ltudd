@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../controllers/settings_controller.dart';
+import '../../utils/auth_identifier.dart';
 import '../../services/database_helper.dart';
 import '../../services/email_service.dart';
 import 'email_verification_dialog.dart';
@@ -60,10 +61,32 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  // Biểu thức chính quy kiểm tra định dạng email cơ bản
+  // Biểu thức chính quy kiểm tra định dạng email và tên đăng nhập
   static final RegExp _emailRegex = RegExp(
     r'^[\w\.-]+@([\w-]+\.)+[\w-]{2,}$',
   );
+  static String? _validateLoginId(String? value, SettingsController s) {
+    final String raw = value ?? '';
+    if (AuthIdentifier.hasHiddenChars(raw)) {
+      return s.tr(UsernameIssue.charset.vi, UsernameIssue.charset.en);
+    }
+    final String trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return s.tr(
+        'Vui lòng nhập email hoặc tên đăng nhập',
+        'Please enter your email or username',
+      );
+    }
+    if (trimmed.contains('@')) {
+      if (!_emailRegex.hasMatch(trimmed)) {
+        return s.tr('Địa chỉ email không hợp lệ', 'Invalid email');
+      }
+      return null;
+    }
+    final UsernameIssue? issue = AuthIdentifier.validateUsername(trimmed);
+    if (issue == null) return null;
+    return s.tr(issue.vi, issue.en);
+  }
 
   @override
   void dispose() {
@@ -170,7 +193,6 @@ class _LoginScreenState extends State<LoginScreen> {
       builder: (_) => _ForgotPasswordDialog(
         initialEmail: initialEmail ?? _emailController.text.trim(),
         initialCode: initialCode,
-        emailRegex: _emailRegex,
       ),
     );
 
@@ -260,30 +282,27 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // Ô nhập Email
+                            // Ô nhập Email hoặc Tên đăng nhập
                             TextFormField(
                               controller: _emailController,
-                              keyboardType: TextInputType.emailAddress,
+                              keyboardType: TextInputType.text,
                               textInputAction: TextInputAction.next,
                               autocorrect: false,
+                              enableSuggestions: false,
                               decoration: InputDecoration(
-                                labelText: 'Email',
-                                hintText: s.tr('ví dụ: sinhvien@email.com',
-                                    'e.g. student@email.com'),
-                                prefixIcon: const Icon(Icons.email_outlined),
+                                labelText: s.tr(
+                                  'Email hoặc tên đăng nhập',
+                                  'Email or username',
+                                ),
+                                hintText: s.tr(
+                                  'email hoặc tên đăng nhập',
+                                  'email or username',
+                                ),
+                                prefixIcon:
+                                    const Icon(Icons.person_outline_rounded),
                               ),
-                              validator: (String? value) {
-                                final String trimmed = value?.trim() ?? '';
-                                if (trimmed.isEmpty) {
-                                  return s.tr('Vui lòng nhập email',
-                                      'Please enter your email');
-                                }
-                                if (!_emailRegex.hasMatch(trimmed)) {
-                                  return s.tr('Địa chỉ email không hợp lệ',
-                                      'Invalid email');
-                                }
-                                return null;
-                              },
+                              validator: (String? value) =>
+                                  _validateLoginId(value, s),
                             ),
                             const SizedBox(height: 16),
 
@@ -496,7 +515,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${DatabaseHelper.demoEmail}  /  ${DatabaseHelper.demoPassword}',
+                                  '${DatabaseHelper.demoUsername}  /  ${DatabaseHelper.demoEmail}  •  ${DatabaseHelper.demoPassword}',
                                   style: textTheme.bodySmall?.copyWith(
                                     color: colorScheme.onSurfaceVariant,
                                   ),
@@ -530,12 +549,10 @@ class _LoginScreenState extends State<LoginScreen> {
 class _ForgotPasswordDialog extends StatefulWidget {
   final String initialEmail;
   final String initialCode;
-  final RegExp emailRegex;
 
   const _ForgotPasswordDialog({
     required this.initialEmail,
     this.initialCode = '',
-    required this.emailRegex,
   });
 
   @override
@@ -645,12 +662,12 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
                 Text(
                   _codeSent
                       ? s.tr(
-                          'Đã gửi liên kết và mã khôi phục tới ${_emailController.text.trim()}. Nhập mã 6 số từ email để đặt lại mật khẩu.',
-                          'A recovery link and code was sent to ${_emailController.text.trim()}. Enter the 6-digit code to reset your password.',
+                          'Nếu tài khoản tồn tại, hướng dẫn đã được gửi tới email đã đăng ký. Nhập mã 6 số từ email để đặt lại mật khẩu.',
+                          'If an account exists, instructions were sent to the registered email. Enter the 6-digit code to reset your password.',
                         )
                       : s.tr(
-                          'Nhập email tài khoản đã đăng ký. Hệ thống sẽ gửi liên kết và mã khôi phục đến email của bạn.',
-                          'Enter your registered email. We will send a recovery link and code to your inbox.',
+                          'Nhập email hoặc tên đăng nhập. Nếu tài khoản tồn tại, hướng dẫn sẽ được gửi tới email đã đăng ký.',
+                          'Enter your email or username. If an account exists, instructions will be sent to the registered email.',
                         ),
                   style: textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
@@ -682,23 +699,22 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
                 TextFormField(
                   controller: _emailController,
                   enabled: !_codeSent && !_submitting,
-                  keyboardType: TextInputType.emailAddress,
+                  keyboardType: TextInputType.text,
+                  autocorrect: false,
+                  enableSuggestions: false,
                   decoration: InputDecoration(
-                    labelText: s.tr('Email đã đăng ký', 'Registered email'),
-                    prefixIcon: const Icon(Icons.email_outlined),
+                    labelText: s.tr(
+                      'Email hoặc tên đăng nhập',
+                      'Email or username',
+                    ),
+                    hintText: s.tr(
+                      'email hoặc tên đăng nhập',
+                      'email or username',
+                    ),
+                    prefixIcon: const Icon(Icons.person_outline_rounded),
                   ),
-                  validator: (String? value) {
-                    final String trimmed = value?.trim() ?? '';
-                    if (trimmed.isEmpty) {
-                      return s.tr(
-                          'Vui lòng nhập email', 'Please enter your email');
-                    }
-                    if (!widget.emailRegex.hasMatch(trimmed)) {
-                      return s.tr(
-                          'Địa chỉ email không hợp lệ', 'Invalid email');
-                    }
-                    return null;
-                  },
+                  validator: (String? value) =>
+                      _LoginScreenState._validateLoginId(value, s),
                 ),
                 if (_codeSent) ...[
                   const SizedBox(height: 12),

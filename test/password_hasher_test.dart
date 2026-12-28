@@ -26,7 +26,18 @@ void main() {
     const old =
         '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92';
     expect(PasswordHasher.isLegacy(old), isTrue);
+    expect(PasswordHasher.needsRehash(old), isTrue);
     expect(PasswordHasher.verify('123456', old), isTrue);
     expect(PasswordHasher.verify('654321', old), isFalse);
+  });
+
+  test('đánh dấu rehash với hash PBKDF2 có số vòng cao hơn mức hiện tại', () {
+    final current = PasswordHasher.hash('matkhau123');
+    expect(PasswordHasher.needsRehash(current), isFalse);
+
+    final parts = current.split(r'$');
+    final highRoundHash =
+        '${parts[0]}\$${PasswordHasher.iterations + 1}\$${parts[2]}\$${parts[3]}';
+    expect(PasswordHasher.needsRehash(highRoundHash), isTrue);
   });
 }

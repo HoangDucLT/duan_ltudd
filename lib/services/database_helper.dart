@@ -10,6 +10,7 @@ import '../models/budget_model.dart';
 import '../models/category_model.dart';
 import '../models/transaction_model.dart';
 import '../models/user_model.dart';
+import '../utils/auth_identifier.dart';
 import 'password_hasher.dart';
 
 /// Dịch vụ quản lý cơ sở dữ liệu SQLite cục bộ theo mẫu thiết kế Singleton.
@@ -24,11 +25,12 @@ class DatabaseHelper {
   factory DatabaseHelper() => instance;
 
   static const String _databaseName = 'quan_ly_chi_tieu.db';
-  // Tăng version lên 2 để các máy đã chạy v1 tự động được nạp dữ liệu mẫu qua _onUpgrade
-  static const int _databaseVersion = 4;
+  // Tăng version để các máy đã chạy bản cũ tự động được nâng cấp schema qua _onUpgrade
+  static const int _databaseVersion = 6;
 
   // Tài khoản dùng thử (seed tự động để nhóm kiểm thử và demo đồ án)
   static const String demoEmail = 'demo@gmail.com';
+  static const String demoUsername = 'demo';
   static const String demoPassword = '123456';
 
   // Tên các bảng (dùng hằng số để tránh gõ sai chính tả)
@@ -78,6 +80,8 @@ class DatabaseHelper {
   /// Khởi tạo 4 bảng và chèn sẵn dữ liệu mặc định khi DB được tạo lần đầu.
   Future<void> _onCreate(Database db, int version) async {
     await _createTables(db);
+    await _createUsernameIndex(db);
+    await _createPerformanceIndexes(db);
     await _seedDefaultCategories(db);
     await _seedDemoData(db);
   }
@@ -92,9 +96,51 @@ class DatabaseHelper {
     if (oldVersion < 4) {
       await _addEmailVerificationColumn(db);
     }
+    if (oldVersion < 5) {
+      await _addUsernameColumn(db);
+    }
+    if (oldVersion < 6) {
+      await _createPerformanceIndexes(db);
+    }
     if (oldVersion < 2) {
       await _seedDemoData(db);
     }
+  }
+
+  Future<void> _createPerformanceIndexes(Database db) async {
+    final Batch batch = db.batch();
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_tx_user_date ON $tableTransactions (user_id, date DESC, id DESC)',
+    );
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_tx_user_type_date ON $tableTransactions (user_id, type, date)',
+    );
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_tx_category ON $tableTransactions (category_id)',
+    );
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_budgets_user_month ON $tableBudgets (user_id, month_year)',
+    );
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_email_tokens_lookup ON $tableEmailTokens (email, purpose, used)',
+    );
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> _addUsernameColumn(Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info($tableUsers)');
+    final names = columns.map((column) => column['name']).toSet();
+    if (!names.contains('username')) {
+      await db.execute('ALTER TABLE $tableUsers ADD COLUMN username TEXT');
+    }
+    await _createUsernameIndex(db);
+    // Gán username mặc định cho tài khoản demo cũ nếu chưa có
+    await db.update(
+      tableUsers,
+      {'username': demoUsername},
+      where: "email = ? AND (username IS NULL OR username = '')",
+      whereArgs: [demoEmail],
+    );
   }
 
   Future<void> _addEmailVerificationColumn(Database db) async {
@@ -124,6 +170,7 @@ class DatabaseHelper {
       CREATE TABLE IF NOT EXISTS $tableUsers (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         full_name TEXT NOT NULL,
+        username TEXT,
         birth_date TEXT NOT NULL DEFAULT '',
         phone TEXT NOT NULL DEFAULT '',
         job TEXT NOT NULL DEFAULT '',
@@ -188,6 +235,16 @@ class DatabaseHelper {
     ''');
   }
 
+  /// Chỉ gọi khi cột `username` chắc chắn đã tồn tại (tạo mới hoặc sau ALTER TABLE).
+  /// Partial unique index: tài khoản cũ / Google chưa có username (NULL) không bị xung đột.
+  Future<void> _createUsernameIndex(Database db) async {
+    await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_unique
+      ON $tableUsers (username)
+      WHERE username IS NOT NULL AND username != ''
+    ''');
+  }
+
   /// Chèn 8 danh mục mặc định bằng [Batch] để thực thi nhanh và an toàn.
   Future<void> _seedDefaultCategories(Database db) async {
     final List<CategoryModel> defaultCategories = [
@@ -241,9 +298,11 @@ class DatabaseHelper {
       ),
     ];
 
+    final Batch batch = db.batch();
     for (final category in defaultCategories) {
-      await db.insert(tableCategories, category.toMap());
+      batch.insert(tableCategories, category.toMap());
     }
+    await batch.commit(noResult: true);
   }
 
   /// Chèn dữ liệu mẫu (idempotent - kiểm tra trước khi chèn để không bao giờ bị trùng).
@@ -264,10 +323,10 @@ class DatabaseHelper {
       for (final row in categoryRows) row['name'] as String: row['id'] as int,
     };
 
-    // 2. Tạo hoặc lấy tài khoản demo `demo@gmail.com`
+    // 2. Tạo hoặc lấy tài khoản demo `demo@gmail.com` / username `demo`
     final List<Map<String, dynamic>> existingUsers = await db.query(
       tableUsers,
-      columns: ['id'],
+      columns: ['id', 'username'],
       where: 'email = ?',
       whereArgs: [demoEmail],
       limit: 1,
@@ -276,9 +335,19 @@ class DatabaseHelper {
     final int demoUserId;
     if (existingUsers.isNotEmpty) {
       demoUserId = existingUsers.first['id'] as int;
+      final String? existingUsername = existingUsers.first['username'] as String?;
+      if (existingUsername == null || existingUsername.isEmpty) {
+        await db.update(
+          tableUsers,
+          {'username': demoUsername},
+          where: 'id = ?',
+          whereArgs: [demoUserId],
+        );
+      }
     } else {
       final UserModel demoUser = UserModel(
         fullName: 'Nguyễn Văn An',
+        username: demoUsername,
         email: demoEmail,
         passwordHash: await PasswordHasher.hashAsync(demoPassword),
         createdAt: DateTime.now().toIso8601String(),
@@ -402,9 +471,11 @@ class DatabaseHelper {
         ),
       ];
 
+      final Batch batch = db.batch();
       for (final tx in sampleTransactions) {
-        await db.insert(tableTransactions, tx.toMap());
+        batch.insert(tableTransactions, tx.toMap());
       }
+      await batch.commit(noResult: true);
     }
 
     // 4. Chèn 4 hạn mức ngân sách mẫu cho tháng hiện tại nếu chưa có
@@ -444,13 +515,15 @@ class DatabaseHelper {
         ),
       ];
 
+      final Batch batch = db.batch();
       for (final budget in sampleBudgets) {
-        await db.insert(
+        batch.insert(
           tableBudgets,
           budget.toMap(),
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
       }
+      await batch.commit(noResult: true);
     }
   }
 
@@ -478,6 +551,11 @@ class DatabaseHelper {
     return email.trim().toLowerCase();
   }
 
+  /// Chuẩn hóa tên đăng nhập (xóa khoảng trắng hai đầu, chuyển chữ thường).
+  static String normalizeUsername(String username) {
+    return AuthIdentifier.normalizeUsername(username);
+  }
+
   // ===========================================================================
   // CÁC HÀM CRUD CHO BẢNG `users` (Thành viên 1)
   // ===========================================================================
@@ -497,27 +575,56 @@ class DatabaseHelper {
     return result.isNotEmpty;
   }
 
+  /// Kiểm tra xem [username] đã tồn tại trong hệ thống hay chưa.
+  Future<bool> isUsernameExists(String username) async {
+    final String normalized = normalizeUsername(username);
+    if (normalized.isEmpty) return false;
+    final Database db = await database;
+
+    final List<Map<String, dynamic>> result = await db.query(
+      tableUsers,
+      columns: ['id'],
+      where: 'username = ?',
+      whereArgs: [normalized],
+      limit: 1,
+    );
+    return result.isNotEmpty;
+  }
+
   /// Đăng ký tài khoản người dùng mới.
   ///
-  /// Ném [StateError] nếu email đã tồn tại. Trả về [UserModel] đã có `id`.
+  /// Ném [StateError] nếu email hoặc tên đăng nhập đã tồn tại. Trả về [UserModel] đã có `id`.
   Future<UserModel> registerUser({
     required String fullName,
+    String username = '',
     required String email,
     required String password,
     bool emailVerified = false,
   }) async {
     final Database db = await database;
     final String normalizedEmail = normalizeEmail(email);
+    final String normalizedUsername = normalizeUsername(username);
 
-    // Bước 1: Kiểm tra email trùng trước khi chèn
-    final bool exists = await isEmailExists(normalizedEmail);
-    if (exists) {
+    // Bước 1: Kiểm tra email & username trùng trước khi chèn
+    if (await isEmailExists(normalizedEmail)) {
       throw StateError('Email này đã được đăng ký. Vui lòng dùng email khác.');
+    }
+    if (normalizedUsername.isNotEmpty) {
+      final UsernameIssue? issue = AuthIdentifier.validateUsername(username);
+      if (issue != null) {
+        throw StateError(issue.vi);
+      }
+      if (await isUsernameExists(normalizedUsername)) {
+        throw StateError(
+          'Tên đăng nhập này đã được sử dụng. Vui lòng chọn tên khác.',
+        );
+      }
     }
 
     // Bước 2: Băm mật khẩu (PBKDF2 + salt) và tạo UserModel
     final UserModel newUser = UserModel(
       fullName: fullName.trim(),
+      username: normalizedUsername,
       email: normalizedEmail,
       emailVerified: emailVerified,
       passwordHash: await PasswordHasher.hashAsync(password),
@@ -534,7 +641,7 @@ class DatabaseHelper {
     return newUser.copyWith(id: insertedId);
   }
 
-  /// Kiểm tra đăng nhập bằng [email] và [password] gốc.
+  /// Kiểm tra đăng nhập bằng [email] (hoặc tên đăng nhập) và [password] gốc.
   ///
   /// Trả về [UserModel] nếu hợp lệ, ngược lại trả về `null`.
   Future<UserModel?> loginUser({
@@ -542,22 +649,15 @@ class DatabaseHelper {
     required String password,
   }) async {
     final Database db = await database;
-    final String normalizedEmail = normalizeEmail(email);
-    final List<Map<String, dynamic>> result = await db.query(
-      tableUsers,
-      where: 'email = ?',
-      whereArgs: [normalizedEmail],
-      limit: 1,
-    );
+    final UserModel? user = await getUserByIdentifier(email);
+    if (user == null) return null;
 
-    if (result.isEmpty) return null;
-    final UserModel user = UserModel.fromMap(result.first);
     if (!await PasswordHasher.verifyAsync(password, user.passwordHash)) {
       return null;
     }
-    if (!PasswordHasher.isLegacy(user.passwordHash)) return user;
+    if (!PasswordHasher.needsRehash(user.passwordHash)) return user;
 
-    // Nâng cấp hash SHA-256 cũ ngay khi biết mật khẩu đúng
+    // Cập nhật hash cũ (SHA-256 hoặc PBKDF2 số vòng quá cao) về mức hiện tại
     final String upgraded = await PasswordHasher.hashAsync(password);
     await db.update(
       tableUsers,
@@ -594,6 +694,39 @@ class DatabaseHelper {
     );
     if (result.isEmpty) return null;
     return UserModel.fromMap(result.first);
+  }
+
+  /// Lấy thông tin người dùng theo [username].
+  Future<UserModel?> getUserByUsername(String username) async {
+    final String normalized = normalizeUsername(username);
+    if (normalized.isEmpty) return null;
+    final Database db = await database;
+    final List<Map<String, dynamic>> result = await db.query(
+      tableUsers,
+      where: 'username = ?',
+      whereArgs: [normalized],
+      limit: 1,
+    );
+    if (result.isEmpty) return null;
+    return UserModel.fromMap(result.first);
+  }
+
+  /// Lấy người dùng theo email hoặc tên đăng nhập.
+  ///
+  /// Có `@` thì chỉ tìm email (username cũ dạng email chỉ được xét khi không
+  /// có tài khoản email trùng). Không có `@` thì chỉ tìm username, không ghép
+  /// với phần trước @ của email người khác.
+  Future<UserModel?> getUserByIdentifier(String identifier) async {
+    final String normalized = normalizeEmail(identifier);
+    if (normalized.isEmpty || AuthIdentifier.hasHiddenChars(identifier)) {
+      return null;
+    }
+    if (normalized.contains('@')) {
+      final UserModel? byEmail = await getUserByEmail(normalized);
+      if (byEmail != null) return byEmail;
+      return getUserByUsername(normalized);
+    }
+    return getUserByUsername(normalized);
   }
 
   /// Đánh dấu email đã được xác thực (`email_verified = 1`).
