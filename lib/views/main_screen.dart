@@ -39,7 +39,6 @@ class _MainScreenState extends State<MainScreen> {
     final SettingsController settings = context.watch<SettingsController>();
 
     return Scaffold(
-      extendBody: true,
       body: AppBackground(
         child: IndexedStack(
           index: _currentIndex,
