@@ -56,11 +56,18 @@ class TransactionDao {
     );
     var list = rows.map(TransactionModel.fromMap).toList();
 
-    // Tìm không dấu: "an trua" khớp với "Ăn trưa"
+        // Tìm không dấu trong cả ghi chú và tên danh mục
     final key = removeDiacritics(keyword?.trim() ?? '');
     if (key.isNotEmpty) {
+      // Lấy id các danh mục có tên khớp từ khóa
+      final matchedIds = (await getCategories())
+          .where((c) => removeDiacritics(c.name).contains(key))
+          .map((c) => c.id)
+          .toSet();
       list = list
-          .where((t) => removeDiacritics(t.note).contains(key))
+          .where((t) =>
+              matchedIds.contains(t.categoryId) ||
+              removeDiacritics(t.note).contains(key))
           .toList();
     }
     return list;
