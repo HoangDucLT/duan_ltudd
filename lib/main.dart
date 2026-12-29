@@ -11,6 +11,7 @@ import 'controllers/theme_controller.dart';
 import 'controllers/transaction_controller.dart';
 import 'views/auth/login_screen.dart';
 import 'views/main_screen.dart';
+import 'views/onboarding/onboarding_screen.dart';
 
 void main() {
   // Bắt buộc gọi trước khi sử dụng SharedPreferences / SQLite trong async
@@ -342,9 +343,17 @@ class ExpenseTrackerApp extends StatelessWidget {
   }
 }
 
-/// Widget cổng điều hướng: chờ kiểm tra phiên đăng nhập xong rồi chuyển màn hình.
-class _AuthGate extends StatelessWidget {
+/// Widget cổng điều hướng: hiển thị màn hình giới thiệu khi mở app,
+/// sau đó chuyển sang MainScreen (nếu đã đăng nhập) hoặc LoginScreen.
+class _AuthGate extends StatefulWidget {
   const _AuthGate();
+
+  @override
+  State<_AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<_AuthGate> {
+  bool _introDone = false;
 
   @override
   Widget build(BuildContext context) {
@@ -360,6 +369,12 @@ class _AuthGate extends StatelessWidget {
             body: Center(
               child: CircularProgressIndicator(),
             ),
+          );
+        }
+
+        if (!_introDone) {
+          return OnboardingScreen(
+            onFinish: () => setState(() => _introDone = true),
           );
         }
 

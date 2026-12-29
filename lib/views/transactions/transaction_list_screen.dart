@@ -45,9 +45,15 @@ class TransactionListScreen extends StatelessWidget {
 
   Widget _item(
       BuildContext context, TransactionController c, TransactionModel t) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     Widget background(Alignment side) => Container(
-          color: scheme.errorContainer,
+          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: scheme.errorContainer,
+            borderRadius: BorderRadius.circular(16),
+          ),
           alignment: side,
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Icon(Icons.delete, color: scheme.onErrorContainer),
@@ -64,26 +70,43 @@ class TransactionListScreen extends StatelessWidget {
           ..hideCurrentSnackBar()
           ..showSnackBar(const SnackBar(content: Text('Đã xóa giao dịch.')));
       },
-      child: Row(
-        children: [
-          Expanded(child: TransactionTile(t)),
-          IconButton(
-            tooltip: 'Xóa',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: () async {
-              if (await _confirmDelete(context)) {
-                await c.deleteTransaction(t.id!);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      const SnackBar(content: Text('Đã xóa giao dịch.')),
-                    );
-                }
-              }
-            },
+      child: Card(
+        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        color: isDark ? const Color(0xFF132638) : Colors.white,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.12)
+                : const Color(0xFFC2DBD5),
           ),
-        ],
+        ),
+        child: Row(
+          children: [
+            Expanded(child: TransactionTile(t)),
+            IconButton(
+              tooltip: 'Xóa',
+              icon: Icon(
+                Icons.delete_outline,
+                color: scheme.onSurface.withValues(alpha: 0.72),
+              ),
+              onPressed: () async {
+                if (await _confirmDelete(context)) {
+                  await c.deleteTransaction(t.id!);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        const SnackBar(content: Text('Đã xóa giao dịch.')),
+                      );
+                  }
+                }
+              },
+            ),
+            const SizedBox(width: 4),
+          ],
+        ),
       ),
     );
   }
@@ -102,9 +125,14 @@ class TransactionListScreen extends StatelessWidget {
       if (t.date != lastDate) {
         lastDate = t.date;
         rows.add(Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Text(_day(DateTime.parse(t.date)),
-              style: theme.textTheme.titleSmall),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+          child: Text(
+            _day(DateTime.parse(t.date)),
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
         ));
       }
       rows.add(_item(context, c, t));

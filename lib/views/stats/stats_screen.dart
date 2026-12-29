@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../controllers/stats_budget_controller.dart';
+import '../../controllers/transaction_controller.dart';
+import '../../models/transaction_model.dart';
 import '../../services/stats_budget_dao.dart';
 import '../transactions/transaction_widgets.dart';
 import 'budget_screen.dart';
@@ -262,6 +264,48 @@ class _StatsScreenState extends State<StatsScreen> {
     );
   }
 
+  /// Mở bottom sheet hiển thị đầy đủ thông tin và danh sách giao dịch
+  /// của danh mục được chọn trên biểu đồ tròn.
+  void _showCategoryDetail(
+    BuildContext context,
+    StatsBudgetController controller,
+    CategoryExpenseStat stat,
+    double total,
+  ) {
+    final String monthYear = controller.selectedMonthYear;
+    final String type = controller.pieType;
+    final List<TransactionModel> txs = context
+        .read<TransactionController>()
+        .transactions
+        .where((TransactionModel t) =>
+            t.categoryId == stat.categoryId &&
+            t.type == type &&
+            t.date.startsWith(monthYear))
+        .toList();
+
+    final double percent = total > 0 ? (stat.totalAmount / total) * 100 : 0;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (BuildContext sheetContext) {
+        return _CategoryDetailSheet(
+          stat: stat,
+          monthLabel:
+              '${controller.selectedMonth.month.toString().padLeft(2, '0')}/${controller.selectedMonth.year}',
+          isExpense: type == 'expense',
+          percent: percent,
+          transactions: txs,
+          currencyFormat: _currencyFormat,
+        );
+      },
+    );
+  }
+
   /// Khối Biểu đồ tròn hiển thị tỷ lệ chi tiêu / thu nhập theo danh mục + chú thích.
   Widget _buildExpensePieSection(
     BuildContext context,
@@ -351,16 +395,31 @@ class _StatsScreenState extends State<StatsScreen> {
                         FlTouchEvent event,
                         PieTouchResponse? pieTouchResponse,
                       ) {
-                        setState(() {
-                          if (!event.isInterestedForInteractions ||
-                              pieTouchResponse == null ||
-                              pieTouchResponse.touchedSection == null) {
-                            _touchedPieIndex = -1;
-                            return;
+                        if (!event.isInterestedForInteractions ||
+                            pieTouchResponse == null ||
+                            pieTouchResponse.touchedSection == null) {
+                          if (_touchedPieIndex != -1) {
+                            setState(() => _touchedPieIndex = -1);
                           }
-                          _touchedPieIndex = pieTouchResponse
-                              .touchedSection!.touchedSectionIndex;
-                        });
+                          return;
+                        }
+                        final int idx = pieTouchResponse
+                            .touchedSection!.touchedSectionIndex;
+                        if (event is FlTapUpEvent &&
+                            idx >= 0 &&
+                            idx < items.length) {
+                          setState(() => _touchedPieIndex = -1);
+                          _showCategoryDetail(
+                            context,
+                            controller,
+                            items[idx],
+                            total,
+                          );
+                          return;
+                        }
+                        if (idx != _touchedPieIndex) {
+                          setState(() => _touchedPieIndex = idx);
+                        }
                       },
                     ),
                     sections: List<PieChartSectionData>.generate(
@@ -395,54 +454,75 @@ class _StatsScreenState extends State<StatsScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-              const Divider(height: 1),
+              const SizedBox(height: 8),
+              Center(
+                child: Text(
+                  'Chạm vào biểu đồ hoặc danh mục để xem chi tiết',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
               const SizedBox(height: 12),
-              // Chú thích màu sắc, tên danh mục, tỷ lệ và số tiền VNĐ
+              const Divider(height: 1),
+              const SizedBox(height: 8),
+              // Chú thích màu sắc, tên danh mục, tỷ lệ và số tiền VNĐ (chạm để xem chi tiết)
               ...items.map((CategoryExpenseStat item) {
                 final double percent =
                     total > 0 ? (item.totalAmount / total) * 100 : 0;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: Color(item.colorValue),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Icon(
-                        iconFromCode(item.iconCode),
-                        size: 18,
-                        color: Color(item.colorValue),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          item.categoryName,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
+                return InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () =>
+                      _showCategoryDetail(context, controller, item, total),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 12,
+                          height: 12,
+                          decoration: BoxDecoration(
+                            color: Color(item.colorValue),
+                            shape: BoxShape.circle,
                           ),
                         ),
-                      ),
-                      Text(
-                        '${percent.toStringAsFixed(1)}%',
-                        style: theme.textTheme.bodySmall?.copyWith(
+                        const SizedBox(width: 10),
+                        Icon(
+                          iconFromCode(item.iconCode),
+                          size: 18,
+                          color: Color(item.colorValue),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            item.categoryName,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${percent.toStringAsFixed(1)}%',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          _currencyFormat.format(item.totalAmount),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
                           color: colorScheme.onSurfaceVariant,
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        _currencyFormat.format(item.totalAmount),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 );
               }),
@@ -907,6 +987,205 @@ class _LegendDot extends StatelessWidget {
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
+    );
+  }
+}
+
+/// Bottom sheet hiển thị đầy đủ thông tin và toàn bộ giao dịch của một danh mục
+/// khi người dùng chạm vào phần tương ứng trên biểu đồ tròn hoặc danh sách chú thích.
+class _CategoryDetailSheet extends StatelessWidget {
+  final CategoryExpenseStat stat;
+  final String monthLabel;
+  final bool isExpense;
+  final double percent;
+  final List<TransactionModel> transactions;
+  final NumberFormat currencyFormat;
+
+  const _CategoryDetailSheet({
+    required this.stat,
+    required this.monthLabel,
+    required this.isExpense,
+    required this.percent,
+    required this.transactions,
+    required this.currencyFormat,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colorScheme = theme.colorScheme;
+    final Color catColor = Color(stat.colorValue);
+    final Color amountColor =
+        isExpense ? colorScheme.error : colorScheme.tertiary;
+    final DateFormat dateFormat = DateFormat('dd/MM/yyyy');
+
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.78,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor: catColor.withValues(alpha: 0.16),
+                    child: Icon(
+                      iconFromCode(stat.iconCode),
+                      color: catColor,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          stat.categoryName,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          '${isExpense ? 'Chi tiêu' : 'Thu nhập'} • Tháng $monthLabel',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Đóng',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _SummaryColumn(
+                          label: 'Tổng tiền',
+                          amountText: currencyFormat.format(stat.totalAmount),
+                          color: amountColor,
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 36,
+                        color: colorScheme.outlineVariant,
+                      ),
+                      Expanded(
+                        child: _SummaryColumn(
+                          label: 'Tỷ lệ',
+                          amountText: '${percent.toStringAsFixed(1)}%',
+                          color: catColor,
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 36,
+                        color: colorScheme.outlineVariant,
+                      ),
+                      Expanded(
+                        child: _SummaryColumn(
+                          label: 'Số giao dịch',
+                          amountText: '${transactions.length}',
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Danh sách giao dịch',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              if (transactions.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Center(
+                    child: Text(
+                      'Không tìm thấy giao dịch chi tiết.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: transactions.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 6),
+                    itemBuilder: (BuildContext ctx, int index) {
+                      final TransactionModel tx = transactions[index];
+                      final String formattedDate =
+                          dateFormat.format(DateTime.parse(tx.date));
+                      return Card(
+                        margin: EdgeInsets.zero,
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            openTransactionForm(ctx, tx);
+                          },
+                          leading: Icon(
+                            iconFromCode(stat.iconCode),
+                            color: catColor,
+                          ),
+                          title: Text(
+                            tx.note.isEmpty ? 'Không có ghi chú' : tx.note,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              fontStyle: tx.note.isEmpty
+                                  ? FontStyle.italic
+                                  : FontStyle.normal,
+                              color: tx.note.isEmpty
+                                  ? colorScheme.onSurfaceVariant
+                                  : colorScheme.onSurface,
+                            ),
+                          ),
+                          subtitle: Text(
+                            formattedDate,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          trailing: Text(
+                            '${tx.isIncome ? '+' : '-'}${currencyFormat.format(tx.amount)}',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: amountColor,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

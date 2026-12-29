@@ -46,24 +46,40 @@ class TransactionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final category =
         context.read<TransactionController>().categoryById(item.categoryId);
     final color = Color(category?.colorValue ?? scheme.primary.toARGB32());
 
     return ListTile(
       onTap: () => openTransactionForm(context, item),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
       leading: CircleAvatar(
-        backgroundColor: color.withValues(alpha: 0.18),
+        backgroundColor: color.withValues(alpha: 0.16),
         child: Icon(iconFromCode(category?.iconCode), color: color),
       ),
-      title: Text(category?.name ?? 'Không rõ'),
-      subtitle: item.note.isEmpty ? null : Text(item.note),
+      title: Text(
+        category?.name ?? 'Không rõ',
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: scheme.onSurface,
+        ),
+      ),
+      subtitle: item.note.isEmpty
+          ? null
+          : Text(
+              item.note,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurface.withValues(alpha: 0.78),
+              ),
+            ),
       trailing: Text(
         '${item.isIncome ? '+' : '-'}${formatMoney(item.amount)}',
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: item.isIncome ? scheme.tertiary : scheme.error),
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w800,
+          color: item.isIncome ? scheme.tertiary : scheme.error,
+        ),
       ),
     );
   }
