@@ -166,7 +166,7 @@ class TransactionListScreen extends StatelessWidget {
               initialValue: c.keyword,
               onChanged: c.search,
               decoration: const InputDecoration(
-                  hintText: 'Tìm theo ghi chú (không cần dấu)',
+                  hintText: 'Tìm kiếm giao dịch',
                   prefixIcon: Icon(Icons.search)),
             ),
           ),

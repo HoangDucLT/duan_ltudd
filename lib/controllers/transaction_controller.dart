@@ -190,11 +190,26 @@ class TransactionController extends ChangeNotifier {
 
   // ===================== DANH MỤC =====================
 
-  Future<bool> addCategory(CategoryModel c) =>
-      _write(() => _dao.insertCategory(c));
+   /// Kiểm tra đã có danh mục khác cùng loại, cùng tên chưa.
+  bool _isDuplicate(CategoryModel c) {
+    final name = c.name.trim().toLowerCase();
+    final exists = _categories.any((x) =>
+        x.id != c.id && // Bỏ qua chính danh mục đang sửa
+        x.type == c.type &&
+        x.name.trim().toLowerCase() == name);
+    if (exists) _errorMessage = 'Danh mục này đã tồn tại.';
+    return exists;
+  }
 
-  Future<bool> updateCategory(CategoryModel c) =>
-      _write(() => _dao.updateCategory(c));
+  Future<bool> addCategory(CategoryModel c) async {
+    if (_isDuplicate(c)) return false;
+    return _write(() => _dao.insertCategory(c));
+  }
+
+  Future<bool> updateCategory(CategoryModel c) async {
+    if (_isDuplicate(c)) return false;
+    return _write(() => _dao.updateCategory(c));
+  }
 
   /// Trả về false nếu không xóa được (xem errorMessage).
   Future<bool> deleteCategory(int id) async {
